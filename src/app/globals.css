@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+/* AguaMarina · caja de feria
+   Turquesa del logo oficial (#3BB8BB) como color de acción, tinta marina
+   profunda para texto sobre él, oro de joyería solo para promociones. */
+@theme {
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+
+  --color-marca: #3bb8bb;
+  /* hover de los rellenos turquesa: un paso más hondo, nunca más claro */
+  --color-marca-hondo: #32a5a8;
+  --color-marca-50: #eef8f8;
+  --color-marca-100: #d9f0f0;
+  --color-marca-200: #b3e1e2;
+  --color-marca-700: #1a7477;
+  --color-marca-800: #155c5e;
+  --color-marca-900: #0e4244;
+  --color-tinta: #062a2b;
+
+  --color-fondo: #ffffff;
+  --color-panel: #f3f8f8;
+  --color-linea: #dce9e9;
+  --color-texto: #1c2b2b;
+  --color-suave: #566767;
+
+  --color-oro: #8a6a1f;
+  --color-oro-fondo: #fbf3df;
+  --color-oro-linea: #ecd9a8;
+
+  --color-error: #b42318;
+  --color-error-fondo: #fef3f2;
+
+  --ease-salida: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-mover: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-cajon: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-fondo);
+    color: var(--color-texto);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1;
+    overscroll-behavior: none;
+  }
+  ::selection {
+    background: var(--color-marca-200);
+    color: var(--color-tinta);
+  }
+  input {
+    caret-color: var(--color-marca-700);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-marca-700);
+    outline-offset: 2px;
+  }
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+  }
+}
+
+@layer components {
+  /* Todo lo que se presiona responde al dedo. */
+  .presionable {
+    transition: transform 140ms var(--ease-salida), background-color 160ms ease,
+      border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+  }
+  .presionable:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .etiqueta {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .numeros {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes sacudir {
+  10%, 90% { transform: translateX(-2px); }
+  20%, 80% { transform: translateX(4px); }
+  30%, 50%, 70% { transform: translateX(-8px); }
+  40%, 60% { transform: translateX(8px); }
+}
+.sacudir {
+  animation: sacudir 380ms var(--ease-mover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presionable:active:not(:disabled) {
+    transform: none;
+  }
+  .sacudir {
+    animation: none;
+  }
+}
+
+@keyframes entrar-linea {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="entrar-linea"] {
+    animation: none !important;
+  }
+}
+
+/* El cambio a entregar es el momento de la venta: llega con peso, una vez. */
+@keyframes aparecer-cambio {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+.aparecer-cambio {
+  animation: aparecer-cambio 360ms var(--ease-salida) 90ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aparecer-cambio {
+    animation: none;
+  }
+}

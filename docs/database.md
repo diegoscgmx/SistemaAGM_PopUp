@@ -124,10 +124,12 @@ erDiagram
     VENTA_PAGOS {
         uuid id PK
         uuid venta_id FK
-        metodo_pago metodo "efectivo | tarjeta | transferencia"
+        metodo_pago metodo "efectivo | dolares | tarjeta | transferencia"
         bigint monto_centavos
         bigint efectivo_recibido_centavos
-        bigint cambio_centavos "calculado"
+        bigint dolares_recibidos_centavos "US$"
+        numeric tasa_dolar "foto"
+        bigint cambio_centavos "calculado, en C$"
         text tarjeta_ultimos4
         text referencia
     }
@@ -162,7 +164,7 @@ También existen `auditoria` (historial de cambios, solo inserción) y `privado.
 **Cómo inicia sesión cada rol** (lo implementa el servidor Next.js, la BD solo guarda el perfil):
 
 - **Admin**: correo + contraseña de Supabase Auth, con recuperación por correo.
-- **Vendedor**: en la tablet elige su nombre y escribe su PIN de 6 dígitos. El servidor calcula la contraseña real como `HMAC(secreto_del_servidor, id_usuario + PIN)` e inicia sesión con ella. El PIN **no se guarda en la base de datos**, y aunque alguien llame directo a Supabase con PINs adivinados, no sirve: le falta el secreto. Los intentos fallidos se cuentan en `privado.intentos_pin`.
+- **Vendedor**: en la tablet elige su nombre y escribe su PIN de 6 dígitos. El servidor calcula la contraseña real como `HMAC(secreto_del_servidor, id_usuario + PIN)` e inicia sesión con ella. El PIN **no se guarda en la base de datos**, y aunque alguien llame directo a Supabase con PINs adivinados, no sirve: le falta el secreto. Los intentos fallidos se cuentan en `privado.intentos_pin`; cada intento se reserva **antes** de probar el PIN (`pin_reservar_intento`), así que mandar muchos a la vez no se salta el límite de 5.
 - La sesión del vendedor no expira por inactividad (es el comportamiento por defecto de Supabase: no activar “Inactivity timeout”).
 
 ### 4.2 Ferias y días
@@ -179,7 +181,7 @@ pendiente --abrir_dia--> abierto --cerrar_dia--> cerrado
                             +------reabrir_dia------+  (con motivo, auditado)
 ```
 
-Al cerrar se guardan: efectivo esperado (foto), efectivo contado y la diferencia, calculada por la BD.
+Al cerrar se guardan: efectivo esperado (foto), efectivo contado y la diferencia, calculada por la BD. Los dólares se cuentan aparte: dólares esperados (foto), contados y su diferencia (`cerrar_dia(dia, efectivo_contado, notas, dolares_contados)`).
 
 ### 4.3 Catálogo
 
@@ -218,10 +220,13 @@ Ejemplo 2x1 mezclable: oro C$900 ×2 + plata C$700 ×2 → orden 900, 900, 700, 
 | Método | Obligatorio | Validación |
 |---|---|---|
 | efectivo | `efectivo_recibido_centavos` | ≥ monto. `cambio = recibido − monto` (calculado). Máx. uno por venta. |
+| dolares | `dolares_recibidos_centavos` (US$), `tasa_dolar` | La tasa la pone el servidor desde `ajustes` y queda como foto en el pago. `round(US$ × tasa) ≥ monto`. El cambio se da **siempre en córdobas**: `cambio = round(US$ × tasa) − monto`. Máx. uno por venta. |
 | tarjeta | `tarjeta_ultimos4` | exactamente 4 dígitos |
 | transferencia | `referencia` | 3 a 60 caracteres |
 
-`monto_centavos` es lo que el pago abona a la venta. Ejemplo pulsera 2x1 “mitad y mitad”: total C$900 → tarjeta C$450 + efectivo C$450 (recibe C$500, cambio C$50).
+`monto_centavos` es lo que el pago abona a la venta. Ejemplo pulsera 2x1 “mitad y mitad”: total C$900 → tarjeta C$450 + efectivo C$450 (recibe C$500, cambio C$50). Ejemplo en dólares a 36.62: total C$990 → el cliente da US$30 (= C$1,098.60), cambio C$108.60.
+
+**`ajustes`**: una sola fila con `tasa_dolar` (córdobas por dólar, inicial 36.62). La leen todos los usuarios activos (calculadora y cobro); solo la admin la cambia. Si la tasa cambia mientras se cobra, `registrar_venta` rechaza con `hint = TASA_DISTINTA`.
 
 **`anulaciones`**: anular = insertar una fila con motivo (5 a 300 caracteres) y quién anuló. Solo admin y solo con el día abierto.
 
@@ -308,7 +313,9 @@ También quita el `execute` que Postgres da por defecto a `PUBLIC` sobre las fun
 | `v_facturacion_dia` | Lista para facturar: por día, cada código con cantidad, precio, descuento y total, sin ventas anuladas. **Base del exportable a PCGROUP.** |
 | `v_descuentos_promocion` | Cuánto se descontó por cada promoción en el día. |
 
-Efectivo esperado = fondo (C$3,500) + suma de **montos** pagados en efectivo de ventas no anuladas. Se usa el monto, no lo recibido, porque el cambio ya salió de la caja.
+Efectivo esperado (C$) = fondo (C$3,500) + suma de **montos** pagados en efectivo − cambio dado en pagos con dólares, de ventas no anuladas. Se usa el monto, no lo recibido, porque el cambio ya salió de la caja.
+
+Dólares esperados (US$) = suma de lo recibido en dólares. `v_resumen_dia` agrega `dolares_centavos` (lo que cubrieron en C$), `dolares_recibidos_centavos`, `dolares_contados_centavos` y `diferencia_dolares_centavos`.
 
 Para un reporte de toda la feria (2 días), se suman las filas de sus días.
 

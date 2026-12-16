@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T00:00:00Z",
+  "title": "Design System: AguaMarina · Caja de feria",
+  "extensions": {
+    "colorMeta": {
+      "marca": { "role": "primary", "displayName": "Turquesa AguaMarina", "canonical": "#3bb8bb", "tonalRamp": ["#0e4244", "#155c5e", "#1a7477", "#3bb8bb", "#32a5a8", "#b3e1e2", "#d9f0f0", "#eef8f8"] },
+      "marca-hondo": { "role": "primary", "displayName": "Turquesa hondo (hover)", "canonical": "#32a5a8" },
+      "marca-50": { "role": "primary", "displayName": "Turquesa 50", "canonical": "#eef8f8" },
+      "marca-100": { "role": "primary", "displayName": "Turquesa 100", "canonical": "#d9f0f0" },
+      "marca-200": { "role": "primary", "displayName": "Turquesa 200", "canonical": "#b3e1e2" },
+      "marca-700": { "role": "primary", "displayName": "Turquesa profundo", "canonical": "#1a7477" },
+      "marca-800": { "role": "primary", "displayName": "Turquesa 800", "canonical": "#155c5e" },
+      "marca-900": { "role": "primary", "displayName": "Turquesa 900", "canonical": "#0e4244" },
+      "tinta": { "role": "primary", "displayName": "Tinta marina", "canonical": "#062a2b" },
+      "fondo": { "role": "neutral", "displayName": "Blanco", "canonical": "#ffffff" },
+      "panel": { "role": "neutral", "displayName": "Panel", "canonical": "#f3f8f8", "tonalRamp": ["#1c2b2b", "#2f4040", "#566767", "#8a9a9a", "#b8caca", "#dce9e9", "#f3f8f8", "#ffffff"] },
+      "linea": { "role": "neutral", "displayName": "Línea", "canonical": "#dce9e9" },
+      "texto": { "role": "neutral", "displayName": "Texto", "canonical": "#1c2b2b" },
+      "suave": { "role": "neutral", "displayName": "Suave", "canonical": "#566767" },
+      "oro": { "role": "tertiary", "displayName": "Oro de joyería", "canonical": "#8a6a1f", "tonalRamp": ["#2e230a", "#5a4514", "#8a6a1f", "#b08d3c", "#d1b36d", "#ecd9a8", "#f6e9c8", "#fbf3df"] },
+      "oro-fondo": { "role": "tertiary", "displayName": "Crema oro", "canonical": "#fbf3df" },
+      "oro-linea": { "role": "tertiary", "displayName": "Oro claro", "canonical": "#ecd9a8" },
+      "error": { "role": "error", "displayName": "Error", "canonical": "#b42318", "tonalRamp": ["#3d0b08", "#7a1610", "#b42318", "#d9493d", "#ee8a82", "#f8c4bf", "#fde3e1", "#fef3f2"] },
+      "error-fondo": { "role": "error", "displayName": "Error fondo", "canonical": "#fef3f2" }
+    },
+    "typographyMeta": {
+      "cambio": { "displayName": "Cambio", "purpose": "Solo el cambio a entregar; 3.5rem en la confirmación, 3rem en el pie del cobro." },
+      "total": { "displayName": "Total", "purpose": "Total del ticket; 1.5rem en el panel de cobro para ceder ante el cambio." },
+      "titulo": { "displayName": "Título", "purpose": "Títulos del login y dígitos del PIN (peso 500)." },
+      "accion": { "displayName": "Acción", "purpose": "Texto de los botones de 64px." },
+      "item": { "displayName": "Ítem", "purpose": "Precio en el tile, métodos de pago, títulos de estado vacío." },
+      "cuerpo": { "displayName": "Cuerpo", "purpose": "Nombres de producto, pestañas, botones secundarios, mensajes." },
+      "meta": { "displayName": "Meta", "purpose": "Código y precio unitario, contador de resultados, fecha de la feria." },
+      "etiqueta": { "displayName": "Etiqueta", "purpose": "Mayúsculas espaciadas (.etiqueta) para etiquetas de campo e insignias de estado." }
+    },
+    "shadows": [
+      { "name": "sombra-cobro", "value": "0 6px 16px -8px rgb(26 116 119 / 0.6)", "purpose": "Solo los botones turquesa de 64px (Cobrar, Registrar venta); se quita en deshabilitado." }
+    ],
+    "motion": [
+      { "name": "ease-salida", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Curva por defecto de toda la UI: presionado, entrada de líneas, cambio de panel, llegada del cambio." },
+      { "name": "ease-mover", "value": "cubic-bezier(0.77, 0, 0.175, 1)", "purpose": "Solo la sacudida del PIN errado." },
+      { "name": "presionado", "value": "transform scale(0.97) 140ms ease-salida; colores 160ms ease", "purpose": ".presionable en todo lo tocable; sin transform con prefers-reduced-motion." },
+      { "name": "entrar-linea", "value": "200ms ease-salida, opacity 0 y translateY(-4px)", "purpose": "Línea nueva en el ticket." },
+      { "name": "cambio-panel", "value": "220ms ease-salida, x 20px y blur 3px; salida 140ms, x -12px", "purpose": "Intercambio ticket / cobro / venta registrada dentro del panel (login: 240ms, 24px, blur 4px)." },
+      { "name": "aparecer-cambio", "value": "360ms ease-salida 90ms, translateY(10px) scale(0.96)", "purpose": "La única llegada con peso: la losa del cambio tras registrar." },
+      { "name": "sacudir", "value": "380ms ease-mover, ±8px horizontal", "purpose": "PIN incorrecto." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botón Cobrar",
+      "kind": "button",
+      "refersTo": "boton-cobrar",
+      "description": "Acción principal del panel: turquesa con texto tinta, 64px, con la única sombra del sistema.",
+      "html": "<button class=\"ds-btn-cobrar\">Cobrar C$1,368.00</button>",
+      "css": ".ds-btn-cobrar { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; width: 100%; height: 64px; border: none; border-radius: 16px; background: #3bb8bb; color: #062a2b; font-size: 1.1875rem; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 6px 16px -8px rgb(26 116 119 / 0.6); cursor: pointer; transition: transform 140ms cubic-bezier(0.23,1,0.32,1), background-color 160ms ease; } .ds-btn-cobrar:hover { background: #32a5a8; } .ds-btn-cobrar:focus-visible { outline: 3px solid #1a7477; outline-offset: 2px; } .ds-btn-cobrar:active { transform: scale(0.97); } .ds-btn-cobrar:disabled { background: #f3f8f8; color: #566767; box-shadow: none; }"
+    },
+    {
+      "name": "Botón Siguiente cliente",
+      "kind": "button",
+      "refersTo": "boton-siguiente",
+      "description": "Acción oscura tras registrar la venta.",
+      "html": "<button class=\"ds-btn-siguiente\">Siguiente cliente</button>",
+      "css": ".ds-btn-siguiente { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; width: 100%; height: 64px; border: none; border-radius: 16px; background: #062a2b; color: #fff; font-size: 1.1875rem; font-weight: 600; cursor: pointer; transition: transform 140ms cubic-bezier(0.23,1,0.32,1), background-color 160ms ease; } .ds-btn-siguiente:hover { background: #0e4244; } .ds-btn-siguiente:focus-visible { outline: 3px solid #1a7477; outline-offset: 2px; } .ds-btn-siguiente:active { transform: scale(0.97); }"
+    },
+    {
+      "name": "Confirmación destructiva",
+      "kind": "button",
+      "refersTo": "boton-confirmar-destructivo",
+      "description": "Segundo toque para vaciar el ticket o descartar un cliente.",
+      "html": "<button class=\"ds-btn-destructivo\">¿Vaciar?</button>",
+      "css": ".ds-btn-destructivo { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; height: 64px; padding: 0 16px; border: 1px solid #b42318; border-radius: 16px; background: #b42318; color: #fff; font-size: 0.9375rem; font-weight: 600; cursor: pointer; transition: transform 140ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-destructivo:focus-visible { outline: 3px solid #1a7477; outline-offset: 2px; } .ds-btn-destructivo:active { transform: scale(0.97); }"
+    },
+    {
+      "name": "Tile de producto",
+      "kind": "card",
+      "refersTo": "tile-producto",
+      "description": "Producto del catálogo; con piezas en el ticket se tiñe de turquesa y muestra la cantidad.",
+      "html": "<button class=\"ds-tile ds-tile--en\"><span class=\"ds-tile-top\"><span class=\"ds-tile-cod\">01-0078</span><span class=\"ds-tile-cnt\">1</span></span><span class=\"ds-tile-nom\">Pulsera permanente oro 18k</span><span class=\"ds-tile-pie\"><span class=\"ds-tile-precio\">C$900</span><span class=\"ds-chip-promo\">2x1</span></span></button>",
+      "css": ".ds-tile { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; display: flex; flex-direction: column; width: 180px; min-height: 128px; padding: 16px; text-align: left; border: 1px solid #dce9e9; border-radius: 16px; background: #fff; color: #1c2b2b; cursor: pointer; transition: transform 140ms cubic-bezier(0.23,1,0.32,1), background-color 160ms ease, border-color 160ms ease; } .ds-tile:hover { border-color: #b3e1e2; background: #eef8f880; } .ds-tile:focus-visible { outline: 3px solid #1a7477; outline-offset: 2px; } .ds-tile:active { transform: scale(0.97); } .ds-tile--en { border-color: #3bb8bb; background: #eef8f8; box-shadow: 0 0 0 1px #3bb8bb; } .ds-tile-top { display: flex; justify-content: space-between; } .ds-tile-cod { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.04em; color: #1a7477; font-variant-numeric: tabular-nums; } .ds-tile-cnt { display: grid; place-items: center; height: 28px; min-width: 28px; padding: 0 8px; margin: -4px -4px 0 0; border-radius: 9999px; background: #1a7477; color: #fff; font-size: 0.8125rem; font-weight: 600; box-sizing: border-box; } .ds-tile-nom { margin-top: 6px; font-size: 0.9375rem; font-weight: 500; line-height: 1.375; } .ds-tile-pie { margin-top: auto; padding-top: 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; } .ds-tile-precio { font-size: 1.0625rem; font-weight: 600; font-variant-numeric: tabular-nums; } .ds-chip-promo { border: 1px solid #ecd9a8; border-radius: 9999px; background: #fbf3df; color: #8a6a1f; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; }"
+    },
+    {
+      "name": "Chip de promoción",
+      "kind": "chip",
+      "refersTo": "chip-promo",
+      "description": "Oro solo para promociones; sólido cuando falta una pieza para completar el grupo.",
+      "html": "<span class=\"ds-chip\">−10%</span> <span class=\"ds-chip ds-chip--activa\">¡La siguiente gratis!</span>",
+      "css": ".ds-chip { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; display: inline-block; border: 1px solid #ecd9a8; border-radius: 9999px; background: #fbf3df; color: #8a6a1f; padding: 2px 8px; font-size: 0.75rem; font-weight: 600; } .ds-chip--activa { border-color: #8a6a1f; background: #8a6a1f; color: #fff; }"
+    },
+    {
+      "name": "Campo de monto",
+      "kind": "input",
+      "refersTo": "campo",
+      "description": "Campo de 56px con etiqueta en mayúsculas espaciadas y prefijo C$.",
+      "html": "<label class=\"ds-campo\"><span class=\"ds-etiqueta\">Recibe</span><span class=\"ds-campo-caja\"><span class=\"ds-campo-pre\">C$</span><input class=\"ds-input\" inputmode=\"decimal\" value=\"1500\"></span></label>",
+      "css": ".ds-campo { display: block; width: 200px; font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; } .ds-etiqueta { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #566767; } .ds-campo-caja { position: relative; display: block; margin-top: 6px; } .ds-campo-pre { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #566767; font-weight: 500; pointer-events: none; } .ds-input { box-sizing: border-box; width: 100%; height: 56px; padding: 0 12px 0 40px; border: 1px solid #dce9e9; border-radius: 12px; background: #fff; color: #1c2b2b; font: 600 1.25rem Montserrat, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; outline: none; caret-color: #1a7477; transition: border-color 150ms, box-shadow 150ms; } .ds-input:hover { border-color: #b3e1e2; } .ds-input:focus-visible, .ds-input:focus { border-color: #1a7477; box-shadow: 0 0 0 4px #d9f0f0; } .ds-input:active { border-color: #1a7477; }"
+    },
+    {
+      "name": "Pestañas de clientes",
+      "kind": "nav",
+      "refersTo": "boton-texto",
+      "description": "Carritos abiertos en paralelo sobre la franja panel del ticket.",
+      "html": "<nav class=\"ds-tabs\"><button class=\"ds-tab ds-tab--activa\">Cliente 1 <span class=\"ds-tab-cnt\">3</span></button><button class=\"ds-tab\">Cliente 2</button><button class=\"ds-tab ds-tab--nuevo\">+ Cliente</button></nav>",
+      "css": ".ds-tabs { display: flex; gap: 8px; padding: 10px 12px; background: #f3f8f8; border-bottom: 1px solid #dce9e9; font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; } .ds-tab { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: #566767; font: 600 0.9375rem Montserrat, ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: transform 140ms cubic-bezier(0.23,1,0.32,1), background-color 150ms, border-color 150ms; } .ds-tab:hover { background: #ffffffb3; } .ds-tab:focus-visible { outline: 3px solid #1a7477; outline-offset: 2px; } .ds-tab:active { transform: scale(0.97); } .ds-tab--activa { border-color: #1a7477; background: #fff; color: #1c2b2b; } .ds-tab--nuevo { color: #1a7477; } .ds-tab-cnt { display: grid; place-items: center; height: 24px; min-width: 24px; padding: 0 6px; border-radius: 9999px; background: #1a7477; color: #fff; font-size: 0.75rem; box-sizing: border-box; }"
+    },
+    {
+      "name": "Losa del cambio",
+      "kind": "custom",
+      "refersTo": "losa-cambio",
+      "description": "Componente firma: el cambio a entregar como el número más grande de la pantalla.",
+      "html": "<div class=\"ds-losa\"><p class=\"ds-losa-tit\">Entrega de cambio</p><p class=\"ds-losa-monto\">C$132.00</p></div>",
+      "css": ".ds-losa { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; border-radius: 24px; background: #3bb8bb; color: #062a2b; padding: 24px; animation: ds-aparecer 360ms cubic-bezier(0.23,1,0.32,1) 90ms both; } .ds-losa-tit { margin: 0; font-size: 1rem; font-weight: 600; } .ds-losa-monto { margin: 8px 0 0; font-size: 3.5rem; line-height: 1; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; } @keyframes ds-aparecer { from { opacity: 0; transform: translateY(10px) scale(0.96); } } @media (prefers-reduced-motion: reduce) { .ds-losa { animation: none; } }"
+    },
+    {
+      "name": "Tecla PIN",
+      "kind": "button",
+      "refersTo": "tecla-pin",
+      "description": "Tecla de 72px del teclado PIN; el dígito entra al tocar.",
+      "html": "<button class=\"ds-tecla\">5</button>",
+      "css": ".ds-tecla { width: 96px; height: 72px; border: none; border-radius: 16px; background: #f3f8f8; color: #1c2b2b; font: 500 1.75rem Montserrat, ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: transform 140ms cubic-bezier(0.23,1,0.32,1), background-color 160ms ease; } .ds-tecla:hover { background: #eef8f8; } .ds-tecla:focus-visible { outline: 3px solid #1a7477; outline-offset: 2px; } .ds-tecla:active { transform: scale(0.97); background: #d9f0f0; } .ds-tecla:disabled { opacity: 0.4; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "El mostrador del joyero",
+    "overview": "Una caja de feria que se siente como el mostrador de una joyería y no como la registradora de un supermercado. Fondo blanco, neutros fríos teñidos de turquesa y el turquesa del logo como único color de acción; el logo script es el único adorno. Todo lo demás está al servicio de cobrar rápido y sin error, de pie, con un cliente esperando y a un brazo de distancia de la tablet.\n\nLa jerarquía la marca el dinero: cada monto usa numerales tabulares, el total del ticket es el número más grande del panel y, al cobrar en efectivo, el cambio a entregar es el número más grande de toda la pantalla. El cobro ocurre en el mismo panel del ticket; no hay diálogos modales. Se rechaza la cuadrícula gris de POS genérico con acento azul y los diálogos de pago encima de la venta.",
+    "keyCharacteristics": [
+      "Turquesa `marca` como relleno de acción, siempre con texto `tinta`; turquesa profundo `marca-700` para texto, iconos y selección.",
+      "Oro reservado exclusivamente a promociones y ahorros.",
+      "Montserrat en todo, numerales tabulares en todo monto, etiquetas pequeñas en mayúsculas espaciadas como en la navegación del sitio.",
+      "Objetivos de toque de 48px como mínimo; acciones principales de 64px; teclas del PIN de 72px.",
+      "Plano: una sola sombra, la del botón de cobro.",
+      "Movimiento corto y de salida (ease-out), con una sola llegada con peso: la del cambio."
+    ],
+    "rules": [
+      { "name": "The Tinta Sobre Turquesa Rule", "body": "Todo texto sobre `marca` es `tinta` (#062a2b), nunca blanco: el blanco sobre #3bb8bb no pasa AA. El logo invertido a blanco es la única excepción, porque es una marca y no texto de lectura.", "section": "colors" },
+      { "name": "The Oro Es Promoción Rule", "body": "El oro aparece solo donde hay una promoción o un ahorro. Si no es una promo, no es oro: ni destacados, ni insignias, ni estados.", "section": "colors" },
+      { "name": "The Turquesa Profundo Para Leer Rule", "body": "Cuando el turquesa es texto, icono o borde de selección, es `marca-700`; el turquesa de marca es relleno, nunca texto sobre blanco.", "section": "colors" },
+      { "name": "The Montos Completos Rule", "body": "En columnas y filas de montos, siempre dos decimales (`C$1,368.00`) para que alineen; la forma corta sin `.00` (`formatoCordobas(v, { corto: true })`) solo vale para etiquetas sueltas: precio en el tile y billetes sugeridos.", "section": "typography" },
+      { "name": "The Una Sombra Rule", "body": "Ninguna otra superficie levanta sombra: tiles, tarjetas de pago y pestañas se separan con borde y tono, no con elevación.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do usar `tinta` (#062a2b) para todo texto sobre `marca` (#3bb8bb).",
+      "Do usar `marca-700` (#1a7477) cuando el turquesa sea texto, icono o borde de selección.",
+      "Do reservar `oro` (#8a6a1f) sobre `oro-fondo` (#fbf3df) para promociones y ahorros, y solo para eso.",
+      "Do dar a todo lo tocable al menos 48px; 64px a las acciones principales del panel.",
+      "Do poner `.presionable` en todo botón: `scale(0.97)` al presionar, sin transform con movimiento reducido.",
+      "Do animar con `cubic-bezier(0.23, 1, 0.32, 1)` y por debajo de 300ms (140 a 240ms en la práctica); las excepciones son la llegada del cambio (360ms) y la sacudida del PIN errado (380ms).",
+      "Do cobrar dentro del panel del ticket, intercambiando paneles con un fundido de 220ms (20px y blur de 3px; salida 140ms).",
+      "Do hacer del cambio a entregar el número más grande de la pantalla de cobro.",
+      "Do pedir un segundo toque, en rojo `error`, antes de vaciar un ticket o descartar un cliente con piezas.",
+      "Do mostrar montos con `.numeros` y dos decimales en columnas."
+    ],
+    "donts": [
+      "Don't poner texto blanco sobre `marca` (#3bb8bb): no pasa AA.",
+      "Don't usar oro para destacar nada que no sea una promoción.",
+      "Don't abrir diálogos modales para cobrar.",
+      "Don't añadir sombras fuera de los botones de cobro.",
+      "Don't usar la cuadrícula gris de POS genérico ni un acento azul.",
+      "Don't poner rótulos en mayúsculas encima de títulos: `.etiqueta` es para etiquetas de campo e insignias de estado.",
+      "Don't confiar en el color solo para un estado: los seleccionados cambian borde, fondo y llevan contador; la confirmación destructiva cambia también el texto."
+    ]
+  }
+}

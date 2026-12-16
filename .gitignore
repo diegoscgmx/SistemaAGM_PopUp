@@ -13,3 +13,17 @@ supabase/.branches/
 # Sistema operativo
 .DS_Store
 Thumbs.db
+
+# Next.js
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+*.pem
+npm-debug.log*
+
+# Impeccable (capturas locales)
+.impeccable/review/
+.idea/
