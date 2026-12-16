@@ -108,7 +108,7 @@ export function CalculadoraDolar({ tasa, totalCentavos }: { tasa: number; totalC
                 </span>
               </button>
             )}
-            <p className="mt-3 text-[0.8125rem] leading-snug text-suave">Para cobrar en dólares usa Cobrar → Dólares. El cambio siempre es en córdobas.</p>
+            <p className="mt-3 text-[0.8125rem] leading-snug text-suave">Para cobrar en dólares usa Cobrar → Efectivo → US$. El cambio siempre es en córdobas.</p>
           </motion.div>
         )}
       </AnimatePresence>

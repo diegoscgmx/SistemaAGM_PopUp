@@ -94,7 +94,7 @@ export function Cobro(props: Props) {
                   key={metodo}
                   type="button"
                   onClick={() => onAgregar(metodo, totalCentavos)}
-                  className="presionable flex h-[88px] flex-col items-start justify-center gap-2 rounded-2xl border border-linea bg-white px-3 text-left text-[1.0625rem] font-semibold text-texto hover:border-marca hover:bg-marca-50"
+                  className="presionable flex h-[88px] flex-col items-center justify-center gap-2 rounded-2xl border border-linea bg-white px-1 text-[0.9375rem] font-semibold text-texto hover:border-marca hover:bg-marca-50"
                 >
                   <Icono className="size-6 text-marca-700" strokeWidth={1.75} aria-hidden />
                   {nombre}
@@ -139,7 +139,7 @@ export function Cobro(props: Props) {
                       type="button"
                       disabled={yaUsado(metodo)}
                       onClick={() => agregar(metodo)}
-                      className="presionable flex h-14 items-center justify-center gap-2 rounded-xl border border-linea bg-white text-[0.8125rem] font-semibold text-texto hover:border-marca disabled:opacity-40"
+                      className="presionable flex h-16 flex-col items-center justify-center gap-1 rounded-xl border border-linea bg-white text-[0.8125rem] font-semibold text-texto hover:border-marca disabled:opacity-40"
                     >
                       <Icono className="size-5 text-marca-700" strokeWidth={1.75} aria-hidden />
                       {nombre}
@@ -246,11 +246,11 @@ function TarjetaPago({
       <legend className="sr-only">
         Pago {indice + 1}: {meta.nombre}
       </legend>
-      <div className="flex items-center gap-3">
-        <meta.Icono className="size-5 text-marca-700" strokeWidth={1.75} aria-hidden />
+      <div className="flex items-center gap-2">
+        {!(esEfectivo && varios) && <meta.Icono className="size-5 text-marca-700" strokeWidth={1.75} aria-hidden />}
         <span className="text-[1rem] font-semibold text-texto">{meta.nombre}</span>
         {esEfectivo && (
-          <div role="group" aria-label="Moneda del efectivo" className="ml-1 inline-flex rounded-xl bg-panel p-1">
+          <div role="group" aria-label="Moneda del efectivo" className="inline-flex rounded-xl bg-panel p-1">
             {(["efectivo", "dolares"] as const).map((m) => {
               const activo = pago.metodo === m;
               return (
@@ -260,7 +260,7 @@ function TarjetaPago({
                   aria-pressed={activo}
                   disabled={!activo && otraMonedaUsada === m}
                   onClick={() => onCambiar({ metodo: m })}
-                  className={`presionable h-10 min-w-14 rounded-lg px-3 text-[0.9375rem] font-semibold disabled:opacity-40 ${
+                  className={`presionable h-10 min-w-12 rounded-lg px-3 text-[0.9375rem] font-semibold disabled:opacity-40 ${
                     activo ? "bg-white text-marca-800 shadow-sm" : "text-suave hover:text-texto"
                   }`}
                 >

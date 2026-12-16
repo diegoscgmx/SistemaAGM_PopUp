@@ -232,7 +232,7 @@ function TecladoPin({
 
   let aviso: string | null = null;
   if (bloqueado) {
-    aviso = `Demasiados intentos. Podrás intentar de nuevo a las ${horaCorta(resultado!.bloqueadoHasta!)}.`;
+    aviso = `Demasiados intentos. Podrás intentar de nuevo a las ${horaCorta(resultado!.bloqueadoHasta!)}`.replace(/\.?$/, ".");
   } else if (resultado) {
     aviso =
       resultado.restantes != null && resultado.restantes > 0 && resultado.mensaje === "PIN incorrecto."
