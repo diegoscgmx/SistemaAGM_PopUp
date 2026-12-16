@@ -15,14 +15,15 @@ export function NuevaContrasena({ nombre, correo }: { nombre: string; correo: st
 
   const largoBien = contrasena.length >= LARGO_MINIMO_CONTRASENA;
   const coinciden = repetida.length > 0 && repetida === contrasena;
+  const listo = largoBien && coinciden;
 
   return (
     <form
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (!largoBien) return setError(`Usa al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`);
-        if (!coinciden) return setError("Las dos contraseñas no coinciden.");
+        // Enter en el teclado envía aunque el botón esté bloqueado: se frena aquí también.
+        if (!listo || enviando) return;
         setError(null);
         iniciar(async () => {
           const r = await guardarContrasena(contrasena, repetida).catch(() => ({
@@ -90,9 +91,15 @@ export function NuevaContrasena({ nombre, correo }: { nombre: string; correo: st
 
       <button
         type="submit"
-        disabled={enviando}
+        // Bloqueado hasta que los dos requisitos estén marcados (como el botón Cobrar sin piezas).
+        disabled={!listo || enviando}
         aria-busy={enviando}
-        className="presionable mt-8 inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-marca text-[1.0625rem] font-semibold text-tinta hover:bg-marca-hondo disabled:cursor-progress disabled:opacity-70"
+        aria-describedby="regla-largo regla-igual"
+        className={`presionable mt-8 inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl text-[1.0625rem] font-semibold ${
+          listo
+            ? "bg-marca text-tinta hover:bg-marca-hondo disabled:cursor-progress disabled:opacity-70"
+            : "cursor-not-allowed bg-panel text-suave"
+        }`}
       >
         {enviando ? (
           <>
