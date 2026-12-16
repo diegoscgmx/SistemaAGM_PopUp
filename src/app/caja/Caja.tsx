@@ -106,7 +106,7 @@ export function Caja({ demo = false, sesion, dia, catalogo, promociones, tasaDol
       p_lineas: lineasEnviadas.map((l) => ({ feria_producto_id: l.productoId, cantidad: l.cantidad })),
       p_pagos: pagos.map((p) =>
         p.metodo === "efectivo"
-          ? { metodo: p.metodo, monto_centavos: p.montoCentavos, efectivo_recibido_centavos: p.recibidoCentavos ?? p.montoCentavos }
+          ? { metodo: p.metodo, monto_centavos: p.montoCentavos, efectivo_recibido_centavos: p.recibidoCentavos }
           : p.metodo === "dolares"
             ? { metodo: p.metodo, monto_centavos: p.montoCentavos, dolares_recibidos_centavos: p.dolaresCentavos, tasa_dolar: tasaDolar }
             : p.metodo === "tarjeta"

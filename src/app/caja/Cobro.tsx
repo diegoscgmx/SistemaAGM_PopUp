@@ -1,8 +1,8 @@
 "use client";
 import { ArrowLeft, Banknote, CreditCard, Landmark, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { aCentavos, aTextoEditable, cordobasADolares, formatoCordobas, formatoDolares, formatoMonto } from "@/lib/dinero";
-import { evaluarPagos, repartirPagos, type MetodoPago, type PagoBorrador } from "@/lib/venta/calculo";
+import { aCentavos, aTextoEditable, dolaresParaCubrir, formatoCordobas, formatoDolares, formatoMonto } from "@/lib/dinero";
+import { evaluarPagos, MONTO_RECIBIDO_FALTA, repartirPagos, type MetodoPago, type PagoBorrador } from "@/lib/venta/calculo";
 
 const METODOS: { metodo: MetodoPago; nombre: string; Icono: typeof Banknote }[] = [
   { metodo: "efectivo", nombre: "Efectivo", Icono: Banknote },
@@ -30,18 +30,24 @@ function sugerenciasEfectivo(monto: number): number[] {
   return [...new Set(opciones)].filter((v) => v >= monto).slice(0, 4);
 }
 
-/** Billetes de dólar sugeridos: los que alcanzan para cubrir lo que falta. */
+/**
+ * Pago completo y los billetes de dólar comunes que alcanzan para cubrir lo
+ * que falta (si falta US$18, no se ofrece el de 10). Si lo que falta pasa de
+ * US$100, se ofrece el siguiente múltiplo de 100 y el de 200.
+ */
+const BILLETES_DOLAR = [1000, 2000, 5000, 10000];
 function sugerenciasDolares(centavosUsd: number): number[] {
-  const opciones = [500, 1000, 2000, 5000, 10000].map((b) => Math.ceil(centavosUsd / b) * b);
-  return [...new Set(opciones)].filter((v) => v >= centavosUsd).slice(0, 4);
+  const alcanzan = BILLETES_DOLAR.filter((b) => b > centavosUsd);
+  const redondos = (centavosUsd < 10000 ? [] : [10000, 20000]).map((paso) => Math.ceil(centavosUsd / paso) * paso).filter((v) => v > centavosUsd);
+  return [centavosUsd, ...new Set([...alcanzan, ...redondos])].slice(0, 4);
 }
 
 /** Un error se muestra en la tarjeta solo cuando el dato ya se empezó a escribir. */
 function errorVisible(p: PagoBorrador, error?: string): string | undefined {
-  if (!error) return undefined;
+  if (!error || error === MONTO_RECIBIDO_FALTA) return undefined;
   if (p.metodo === "tarjeta" && !p.ultimos4) return undefined;
   if (p.metodo === "transferencia" && !p.referencia) return undefined;
-  if (p.metodo === "dolares" && !p.dolaresCentavos) return undefined;
+  if (p.metodo === "dolares" && p.dolaresPorDefecto) return undefined;
   return error;
 }
 
@@ -55,6 +61,8 @@ export function Cobro(props: Props) {
   const pendiente = Math.max(estado.restanteCentavos, 0);
   const ultimo = reparto.pagos.at(-1);
   const [otroMetodo, setOtroMetodo] = useState(false);
+  // "Ingrese el monto recibido" no se repite sobre el botón: el campo vacío ya va marcado.
+  const avisoPie = [...estado.errores.values()].find((e) => e !== MONTO_RECIBIDO_FALTA);
   const mostrarMetodos = pendiente > 0 || (otroMetodo && pendiente === 0 && pagos.length === 1);
 
   /** Al sumar un método, el que era último deja de tomar "lo que falta": se le fija su monto actual. */
@@ -115,6 +123,7 @@ export function Cobro(props: Props) {
                 tasaDolar={tasaDolar}
                 otraMonedaUsada={reparto.pagos.find((x) => x.id !== p.id && (x.metodo === "efectivo" || x.metodo === "dolares"))?.metodo ?? null}
                 error={errorVisible(p, estado.errores.get(p.id))}
+                faltaMonto={estado.errores.get(p.id) === MONTO_RECIBIDO_FALTA}
                 puedeQuitar={!enviando}
                 onCambiar={(c) => onCambiar(p.id, c)}
                 onQuitar={() => onQuitar(p.id)}
@@ -182,8 +191,8 @@ export function Cobro(props: Props) {
             </span>
           </div>
         )}
-        {!estado.listo && pagos.length > 0 && estado.restanteCentavos === 0 && estado.errores.size > 0 && !error && (
-          <p className="mb-3 text-center text-[0.9375rem] text-suave">{[...estado.errores.values()][0]}</p>
+        {!estado.listo && pagos.length > 0 && estado.restanteCentavos === 0 && !error && avisoPie && (
+          <p className="mb-3 text-center text-[0.9375rem] text-suave">{avisoPie}</p>
         )}
         {error && (
           <p role="alert" className="mb-3 rounded-xl bg-error-fondo px-4 py-3 text-[0.9375rem] leading-snug text-error">
@@ -213,6 +222,7 @@ function TarjetaPago({
   tasaDolar,
   otraMonedaUsada,
   error,
+  faltaMonto,
   puedeQuitar,
   onCambiar,
   onQuitar,
@@ -227,6 +237,8 @@ function TarjetaPago({
   /** moneda de efectivo que ya usa otro pago de la venta */
   otraMonedaUsada: MetodoPago | null;
   error?: string;
+  /** efectivo sin monto recibido: se resalta el campo */
+  faltaMonto: boolean;
   puedeQuitar: boolean;
   onCambiar: (c: Partial<PagoBorrador>) => void;
   onQuitar: () => void;
@@ -234,6 +246,8 @@ function TarjetaPago({
   const meta = METODOS.find((m) => m.metodo === (pago.metodo === "dolares" ? "efectivo" : pago.metodo))!;
   const esEfectivo = pago.metodo === "efectivo" || pago.metodo === "dolares";
   const recibido = pago.recibidoCentavos ?? null;
+  // Los US$ que cubren lo que le toca a este pago: lo que significa "Pago completo".
+  const dolaresCompletos = dolaresParaCubrir(aCubrirCentavos, tasaDolar);
 
   // Un pago recién agregado se trae a la vista: es el que se va a completar ahora.
   const ref = useRef<HTMLFieldSetElement>(null);
@@ -259,7 +273,8 @@ function TarjetaPago({
                   type="button"
                   aria-pressed={activo}
                   disabled={!activo && otraMonedaUsada === m}
-                  onClick={() => onCambiar({ metodo: m })}
+                  // Al cambiar de moneda se empieza de cero: un monto de la otra moneda no sirve.
+                  onClick={() => onCambiar({ metodo: m, recibidoCentavos: null, dolaresCentavos: null, completo: false })}
                   className={`presionable h-10 min-w-12 rounded-lg px-3 text-[0.9375rem] font-semibold disabled:opacity-40 ${
                     activo ? "bg-white text-marca-800 shadow-sm" : "text-suave hover:text-texto"
                   }`}
@@ -287,11 +302,12 @@ function TarjetaPago({
       {pago.metodo === "efectivo" ? (
         <div className="mt-3">
           <CampoMonto
-            etiqueta="¿Cuánto da el cliente?"
+            etiqueta="Ingrese el monto recibido en córdobas"
             centavos={recibido}
             placeholder={formatoMonto(aCubrirCentavos)}
             enfocar={indice > 0}
-            onCambiar={(v) => onCambiar({ recibidoCentavos: v || null })}
+            resaltar={faltaMonto}
+            onCambiar={(v) => onCambiar({ recibidoCentavos: v || null, completo: false })}
           />
           {esUltimo && aCubrirCentavos > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -299,12 +315,14 @@ function TarjetaPago({
                 <button
                   key={v}
                   type="button"
-                  onClick={() => onCambiar({ recibidoCentavos: v })}
+                  onClick={() =>
+                    onCambiar(v === aCubrirCentavos ? { completo: true, recibidoCentavos: null } : { recibidoCentavos: v, completo: false })
+                  }
                   className={`presionable numeros h-12 rounded-xl border px-3.5 text-[0.9375rem] font-semibold ${
                     recibido === v ? "border-marca-700 bg-marca-50 text-marca-800" : "border-linea text-texto hover:border-marca"
                   }`}
                 >
-                  {v === aCubrirCentavos ? "Exacto" : formatoCordobas(v, { corto: true })}
+                  {v === aCubrirCentavos ? "Pago completo" : formatoCordobas(v, { corto: true })}
                 </button>
               ))}
             </div>
@@ -313,30 +331,34 @@ function TarjetaPago({
       ) : pago.metodo === "dolares" ? (
         <div className="mt-3">
           <CampoMonto
-            etiqueta="¿Cuántos dólares da el cliente?"
+            etiqueta="Ingrese el monto recibido en dólares"
             prefijo="US$"
-            centavos={pago.dolaresCentavos ?? null}
-            placeholder="0"
+            centavos={pago.dolaresPorDefecto ? null : (pago.dolaresCentavos ?? null)}
+            placeholder={formatoMonto(dolaresCompletos)}
             enfocar={indice > 0}
-            onCambiar={(v) => onCambiar({ dolaresCentavos: v || null })}
+            resaltar={faltaMonto}
+            onCambiar={(v) => onCambiar({ dolaresCentavos: v || null, completo: false })}
           />
-          <p className="numeros mt-2 text-[0.875rem] text-suave">
-            {pago.equivalenteCentavos != null
-              ? `= ${formatoCordobas(pago.equivalenteCentavos)} a ${tasaDolar} por dólar. El cambio se da en córdobas.`
-              : `Faltan ${formatoDolares(cordobasADolares(aCubrirCentavos, tasaDolar))} (a ${tasaDolar} por dólar).`}
-          </p>
+          {!pago.dolaresPorDefecto && pago.equivalenteCentavos != null && (
+            <p className="numeros mt-2 text-[0.875rem] text-suave">
+              = {formatoCordobas(pago.equivalenteCentavos)} a {tasaDolar} por dólar.
+              {pago.sinCambioPorRedondeo ? " Sin cambio: lo que sobra es redondeo." : " El cambio se da en córdobas."}
+            </p>
+          )}
           {esUltimo && aCubrirCentavos > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {sugerenciasDolares(cordobasADolares(aCubrirCentavos, tasaDolar)).map((v) => (
+              {sugerenciasDolares(dolaresCompletos).map((v) => (
                 <button
                   key={v}
                   type="button"
-                  onClick={() => onCambiar({ dolaresCentavos: v })}
+                  onClick={() =>
+                    onCambiar(v === dolaresCompletos ? { completo: true, dolaresCentavos: null } : { dolaresCentavos: v, completo: false })
+                  }
                   className={`presionable numeros h-12 rounded-xl border px-3.5 text-[0.9375rem] font-semibold ${
-                    pago.dolaresCentavos === v ? "border-marca-700 bg-marca-50 text-marca-800" : "border-linea text-texto hover:border-marca"
+                    !pago.dolaresPorDefecto && pago.dolaresCentavos === v ? "border-marca-700 bg-marca-50 text-marca-800" : "border-linea text-texto hover:border-marca"
                   }`}
                 >
-                  {formatoDolares(v, { corto: true })}
+                  {v === dolaresCompletos ? "Pago completo" : formatoDolares(v, { corto: true })}
                 </button>
               ))}
             </div>
@@ -387,10 +409,13 @@ function CampoMonto({
   centavos,
   placeholder,
   enfocar,
+  resaltar = false,
   prefijo = "C$",
   onCambiar,
 }: {
   enfocar?: boolean;
+  /** campo obligatorio todavía vacío */
+  resaltar?: boolean;
   prefijo?: string;
   etiqueta: string;
   centavos: number | null;
@@ -425,7 +450,8 @@ function CampoMonto({
           autoComplete="off"
           placeholder={placeholder}
           autoFocus={enfocar}
-          className={`numeros h-14 w-full rounded-xl border border-linea pr-3 text-[1.25rem] font-semibold outline-none placeholder:font-normal placeholder:text-suave/60 focus:border-marca-700 focus:ring-4 focus:ring-marca-100 ${prefijo.length > 2 ? "pl-14" : "pl-10"}`}
+          aria-invalid={resaltar || undefined}
+          className={`numeros h-14 w-full rounded-xl border pr-3 ${resaltar ? "border-marca-700 bg-marca-50/60" : "border-linea"} text-[1.25rem] font-semibold outline-none placeholder:font-normal placeholder:text-suave/60 focus:border-marca-700 focus:ring-4 focus:ring-marca-100 ${prefijo.length > 2 ? "pl-14" : "pl-10"}`}
         />
       </span>
     </label>

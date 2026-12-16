@@ -194,7 +194,7 @@ export function calcularVenta(
 // ---------------------------------------------------------------------------
 // Pagos
 // ---------------------------------------------------------------------------
-import { dolaresACordobas } from "../dinero";
+import { dolaresACordobas, dolaresParaCubrir } from "../dinero";
 
 export type MetodoPago = "efectivo" | "dolares" | "tarjeta" | "transferencia";
 
@@ -204,10 +204,23 @@ export interface PagoBorrador {
   montoCentavos: number;
   /** solo efectivo */
   recibidoCentavos?: number | null;
+  /**
+   * efectivo o dólares: se tocó "Pago completo". El monto no se guarda fijo:
+   * repartirPagos lo recalcula con lo que falta ahora (si cambia otro pago o la tasa).
+   */
+  completo?: boolean;
   /** solo dólares: lo que da el cliente, en centavos de US$ */
   dolaresCentavos?: number | null;
   /** solo dólares, lo pone repartirPagos: lo que valen en córdobas */
   equivalenteCentavos?: number;
+  /** solo dólares, lo pone repartirPagos: no se escribió nada y se asume pago completo */
+  dolaresPorDefecto?: boolean;
+  /**
+   * solo dólares, lo pone repartirPagos: con un centavo de dólar menos ya no
+   * alcanzaba, así que lo que sobra es redondeo de la conversión y no se da
+   * cambio. Misma regla que la columna venta_pagos.cambio_centavos.
+   */
+  sinCambioPorRedondeo?: boolean;
   /** solo tarjeta */
   ultimos4?: string;
   /** solo transferencia */
@@ -226,8 +239,11 @@ export interface EstadoPagos {
 /**
  * Decide cuánto cubre cada pago, en orden, para que la vendedora no tenga que
  * repartir montos a mano:
- *  - efectivo: cubre lo que da el cliente, sin pasarse de lo que falta
- *    (si no escribió nada, se asume pago exacto); lo que sobra es cambio;
+ *  - efectivo (C$ o US$): cubre lo que da el cliente, sin pasarse de lo que
+ *    falta; lo que sobra es cambio. "Pago completo" se recalcula aquí con lo
+ *    que falta (en US$, los mínimos que alcanzan: dolaresParaCubrir). Vacío y
+ *    último, se reparte como completo para que el resto cuadre; vacío y no
+ *    último, no cubre nada. En ambos casos evaluarPagos pide el monto;
  *  - el último pago con tarjeta o transferencia toma todo lo que falta;
  *  - uno que no es el último conserva el monto que se le escribió.
  * aCubrirCentavos es lo que faltaba cobrar cuando le tocó a ese pago.
@@ -243,20 +259,39 @@ export function repartirPagos(
     const disponible = Math.max(falta, 0);
     aCubrirCentavos.push(disponible);
     let monto: number;
-    if (p.metodo === "efectivo") monto = Math.min(p.recibidoCentavos ?? disponible, disponible);
-    else if (p.metodo === "dolares") {
-      // Igual que el efectivo, pero lo que cubre es el equivalente en córdobas.
-      const equivalente = p.dolaresCentavos ? dolaresACordobas(p.dolaresCentavos, tasaDolar) : undefined;
-      monto = Math.min(equivalente ?? disponible, disponible);
+    const esUltimo = i === pagos.length - 1;
+    if (p.metodo === "efectivo") {
+      const recibido = p.completo ? disponible : (p.recibidoCentavos ?? null);
+      monto = recibido != null ? Math.min(recibido, disponible) : esUltimo ? disponible : 0;
       falta -= monto;
-      return { ...p, montoCentavos: monto, equivalenteCentavos: equivalente };
-    } else if (i === pagos.length - 1) monto = disponible;
+      return { ...p, montoCentavos: monto, recibidoCentavos: recibido };
+    } else if (p.metodo === "dolares") {
+      // Igual que el efectivo, pero lo que cubre es el equivalente en córdobas.
+      const escritos = p.completo ? dolaresParaCubrir(disponible, tasaDolar) : p.dolaresCentavos || null;
+      const porDefecto = escritos == null;
+      const dolares = escritos ?? (esUltimo ? dolaresParaCubrir(disponible, tasaDolar) : 0);
+      const equivalente = dolares ? dolaresACordobas(dolares, tasaDolar) : undefined;
+      monto = Math.min(equivalente ?? 0, disponible);
+      falta -= monto;
+      const sinCambioPorRedondeo = dolares > 0 && dolaresACordobas(dolares - 1, tasaDolar) < monto;
+      return {
+        ...p,
+        montoCentavos: monto,
+        dolaresCentavos: dolares || null,
+        equivalenteCentavos: equivalente,
+        dolaresPorDefecto: porDefecto,
+        sinCambioPorRedondeo,
+      };
+    } else if (esUltimo) monto = disponible;
     else monto = p.montoCentavos;
     falta -= monto;
     return { ...p, montoCentavos: monto };
   });
   return { pagos: repartidos, aCubrirCentavos };
 }
+
+/** Efectivo (C$ o US$) sin monto recibido: no se registra hasta que se escriba o se toque una opción. */
+export const MONTO_RECIBIDO_FALTA = "Ingrese el monto recibido";
 
 /** Valida los pagos con las mismas reglas que las restricciones de venta_pagos. */
 export function evaluarPagos(totalCentavos: number, pagos: PagoBorrador[]): EstadoPagos {
@@ -266,20 +301,27 @@ export function evaluarPagos(totalCentavos: number, pagos: PagoBorrador[]): Esta
   let cambio = 0;
 
   for (const p of pagos) {
+    // Sin monto recibido se avisa eso, aunque el pago haya quedado en C$0.
+    if ((p.metodo === "efectivo" && p.recibidoCentavos == null) || (p.metodo === "dolares" && (p.dolaresPorDefecto || !p.dolaresCentavos))) {
+      if (p.metodo === "efectivo") efectivos += 1;
+      else enDolares += 1;
+      errores.set(p.id, MONTO_RECIBIDO_FALTA);
+      continue;
+    }
     if (!(p.montoCentavos > 0)) {
       errores.set(p.id, "Este pago quedó en C$0: quítalo o ajusta los montos");
       continue;
     }
     if (p.metodo === "efectivo") {
       efectivos += 1;
-      const recibido = p.recibidoCentavos ?? p.montoCentavos;
+      const recibido = p.recibidoCentavos!;
       if (recibido < p.montoCentavos) errores.set(p.id, "Lo recibido no alcanza");
       else cambio += recibido - p.montoCentavos;
     } else if (p.metodo === "dolares") {
       enDolares += 1;
-      if (!p.dolaresCentavos || p.equivalenteCentavos == null) errores.set(p.id, "Escribe cuántos dólares da el cliente");
+      if (p.equivalenteCentavos == null) errores.set(p.id, MONTO_RECIBIDO_FALTA);
       else if (p.equivalenteCentavos < p.montoCentavos) errores.set(p.id, "Los dólares no alcanzan");
-      else cambio += p.equivalenteCentavos - p.montoCentavos;
+      else if (!p.sinCambioPorRedondeo) cambio += p.equivalenteCentavos - p.montoCentavos;
     } else if (p.metodo === "tarjeta") {
       if (!/^\d{4}$/.test(p.ultimos4 ?? "")) errores.set(p.id, "Faltan los últimos 4 dígitos");
     } else {

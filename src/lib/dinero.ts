@@ -53,9 +53,17 @@ export function dolaresACordobas(centavosUsd: number, tasa: number): number {
   return Math.floor((centavosUsd * diezmil(tasa) + 5000) / 10000);
 }
 
-/** C$ en centavos -> US$ en centavos (solo para mostrar, redondeado al centavo). */
-export function cordobasADolares(centavos: number, tasa: number): number {
-  return Math.round((centavos * 10000) / diezmil(tasa));
+/**
+ * C$ en centavos -> los US$ (en centavos) MÍNIMOS que, convertidos con
+ * dolaresACordobas, cubren ese monto. Redondear al centavo más cercano no
+ * sirve: C$873.45 daría US$23.85, que vale C$873.39 y deja C$0.06 sin cubrir.
+ */
+export function dolaresParaCubrir(centavos: number, tasa: number): number {
+  // La base exige tasa > 0; esto solo evita un bucle sin fin si llegara otra cosa.
+  if (centavos <= 0 || !(diezmil(tasa) > 0)) return 0;
+  let usd = Math.max(Math.floor((centavos * 10000) / diezmil(tasa)) - 1, 0);
+  while (dolaresACordobas(usd, tasa) < centavos) usd++;
+  return usd;
 }
 
 const usd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

@@ -2,7 +2,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { aCentavos, aTextoEditable, cordobasADolares, dolaresACordobas, formatoCordobas, formatoDolares, formatoMonto } from "@/lib/dinero";
+import { aCentavos, aTextoEditable, dolaresParaCubrir, dolaresACordobas, formatoCordobas, formatoDolares, formatoMonto } from "@/lib/dinero";
 
 /**
  * Calculadora de consulta para clientes que preguntan precios en dólares.
@@ -17,7 +17,9 @@ export function CalculadoraDolar({ tasa, totalCentavos }: { tasa: number; totalC
   const reducir = useReducedMotion();
   const id = useId();
   const aCordobas = (usd: number) => dolaresACordobas(usd, tasa);
-  const aDolares = (cor: number) => cordobasADolares(cor, tasa);
+  // Redondea hacia arriba a propósito: el precio que se le dice al cliente en
+  // dólares tiene que alcanzar cuando lo pague (igual que en el cobro).
+  const aDolares = (cor: number) => dolaresParaCubrir(cor, tasa);
 
   useEffect(() => {
     if (!abierta) return;

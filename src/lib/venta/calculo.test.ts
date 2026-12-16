@@ -1,8 +1,8 @@
 // Mismos casos que supabase/tests/01_escenarios.sql: si uno de los dos lados
 // cambia, el otro debe dar el mismo resultado.
 import { describe, expect, it } from "vitest";
-import { calcularVenta, diferenciaDeLineas, evaluarPagos, repartirPagos, type ProductoCatalogo, type Promocion } from "./calculo";
-import { aCentavos, cordobasADolares, dolaresACordobas, formatoCordobas, formatoDolares } from "../dinero";
+import { calcularVenta, diferenciaDeLineas, evaluarPagos, repartirPagos, type ProductoCatalogo, type Promocion, MONTO_RECIBIDO_FALTA } from "./calculo";
+import { aCentavos, dolaresParaCubrir, dolaresACordobas, formatoCordobas, formatoDolares } from "../dinero";
 
 const TASA = 36.62;
 
@@ -97,10 +97,15 @@ describe("evaluarPagos", () => {
 });
 
 describe("repartirPagos", () => {
-  it("un solo método cubre el total; efectivo sin escribir es exacto", () => {
+  it("efectivo sin monto recibido no deja registrar", () => {
     const { pagos } = repartirPagos(99000, [{ id: "1", metodo: "efectivo", montoCentavos: 0 }], TASA);
     expect(pagos[0].montoCentavos).toBe(99000);
-    expect(evaluarPagos(99000, pagos).listo).toBe(true);
+    const e = evaluarPagos(99000, pagos);
+    expect(e.listo).toBe(false);
+    expect(e.errores.get("1")).toBe(MONTO_RECIBIDO_FALTA);
+    // Con "Pago completo" (el monto exacto) sí.
+    const exacto = repartirPagos(99000, [{ id: "1", metodo: "efectivo", montoCentavos: 0, recibidoCentavos: 99000 }], TASA);
+    expect(evaluarPagos(99000, exacto.pagos).listo).toBe(true);
   });
 
   it("efectivo con billete grande: cubre el total y da cambio", () => {
@@ -152,9 +157,60 @@ describe("repartirPagos", () => {
     expect(e.listo).toBe(true);
   });
 
-  it("dólares sin monto escrito no deja registrar", () => {
-    const { pagos } = repartirPagos(99000, [{ id: "1", metodo: "dolares", montoCentavos: 0 }], TASA);
-    expect(evaluarPagos(99000, pagos).listo).toBe(false);
+  it("los dólares que pide la pantalla siempre alcanzan (C$873.45 → US$23.86)", () => {
+    const usd = dolaresParaCubrir(87345, TASA);
+    expect(usd).toBe(2386);
+    const { pagos } = repartirPagos(87345, [{ id: "1", metodo: "dolares", montoCentavos: 0, dolaresCentavos: usd }], TASA);
+    const e = evaluarPagos(87345, pagos);
+    expect(e.listo).toBe(true);
+    expect(e.cambioCentavos).toBe(0); // C$0.30 de redondeo: no es cambio
+  });
+
+  it("pago completo en US$: el redondeo no es cambio; si da de más, sí", () => {
+    const completo = repartirPagos(99000, [{ id: "1", metodo: "dolares", montoCentavos: 0, dolaresCentavos: 2704 }], TASA).pagos;
+    expect(completo[0].equivalenteCentavos).toBe(99020);
+    expect(evaluarPagos(99000, completo).cambioCentavos).toBe(0);
+    const conCambio = repartirPagos(99000, [{ id: "1", metodo: "dolares", montoCentavos: 0, dolaresCentavos: 2705 }], TASA).pagos;
+    expect(evaluarPagos(99000, conCambio).cambioCentavos).toBe(57); // US$27.05 = C$990.57
+  });
+
+  it("dólares sin monto recibido no deja registrar, como en córdobas", () => {
+    const { pagos } = repartirPagos(87345, [{ id: "1", metodo: "dolares", montoCentavos: 0 }], TASA);
+    expect(pagos[0].dolaresPorDefecto).toBe(true);
+    const e = evaluarPagos(87345, pagos);
+    expect(e.listo).toBe(false);
+    expect(e.errores.get("1")).toBe(MONTO_RECIBIDO_FALTA);
+  });
+
+  it("Pago completo se recalcula si cambia otro pago (no deja cambio fantasma)", () => {
+    const pagos = (usd: number) =>
+      repartirPagos(99000, [
+        { id: "1", metodo: "dolares", montoCentavos: 0, dolaresCentavos: usd },
+        { id: "2", metodo: "efectivo", montoCentavos: 0, completo: true },
+      ], TASA).pagos;
+    expect(pagos(2000)[1].recibidoCentavos).toBe(25760);
+    const e = evaluarPagos(99000, pagos(2500)); // US$25 = C$915.50: ahora faltan C$74.50
+    expect(e.cambioCentavos).toBe(0);
+    expect(e.listo).toBe(true);
+  });
+
+  it("dólares vacíos antes de otro pago: piden su monto y no se comen el total", () => {
+    const { pagos } = repartirPagos(99000, [
+      { id: "1", metodo: "dolares", montoCentavos: 0 },
+      { id: "2", metodo: "efectivo", montoCentavos: 0, recibidoCentavos: 99000 },
+    ], TASA);
+    expect(pagos.map((p) => p.montoCentavos)).toEqual([0, 99000]);
+    expect(evaluarPagos(99000, pagos).errores.get("1")).toBe(MONTO_RECIBIDO_FALTA);
+  });
+
+  it("C$ y US$ en la misma venta: los dos necesitan su monto", () => {
+    const pagos = (c$: number | null) =>
+      repartirPagos(99000, [
+        { id: "1", metodo: "dolares", montoCentavos: 0, dolaresCentavos: 2000 },
+        { id: "2", metodo: "efectivo", montoCentavos: 0, recibidoCentavos: c$ },
+      ], TASA).pagos;
+    expect(evaluarPagos(99000, pagos(null)).listo).toBe(false);
+    expect(evaluarPagos(99000, pagos(25760)).listo).toBe(true);
   });
 });
 
@@ -169,7 +225,17 @@ describe("dinero", () => {
     expect(aCentavos("abc")).toBeNull();
     expect(dolaresACordobas(2000, TASA)).toBe(73240);
     expect(dolaresACordobas(1, TASA)).toBe(37); // 36.62 centavos -> 37, como round() en Postgres
-    expect(cordobasADolares(171090, TASA)).toBe(4672);
+    // US$46.72 vale C$1,710.89: no alcanza, hace falta US$46.73.
+    expect(dolaresParaCubrir(171090, TASA)).toBe(4673);
+    expect(dolaresParaCubrir(0, TASA)).toBe(0);
+    // Para cualquier monto: alcanza, y un centavo de dólar menos ya no alcanza.
+    for (const tasa of [TASA, 36.6243, 1, 100]) {
+      for (let c = 1; c <= 300000; c += 97) {
+        const u = dolaresParaCubrir(c, tasa);
+        expect(dolaresACordobas(u, tasa)).toBeGreaterThanOrEqual(c);
+        expect(dolaresACordobas(u - 1, tasa)).toBeLessThan(c);
+      }
+    }
     expect(formatoDolares(4672)).toBe("US$46.72");
     expect(formatoDolares(2000, { corto: true })).toBe("US$20");
   });
