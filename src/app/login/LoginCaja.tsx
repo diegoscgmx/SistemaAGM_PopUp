@@ -1,17 +1,18 @@
 "use client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Delete, KeyRound, LoaderCircle } from "lucide-react";
+import { ArrowLeft, Delete, LoaderCircle, LockKeyhole } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { Logo } from "@/components/Logo";
-import { entrarComoAdmin, entrarConPin, type ResultadoLogin } from "./acciones";
+import { PanelMarca } from "@/components/PanelMarca";
+import { entrarConPin, type ResultadoLogin } from "./acciones";
 
 export interface Vendedor {
   id: string;
   nombre: string;
 }
 
-type Paso = { tipo: "elegir" } | { tipo: "pin"; vendedor: Vendedor } | { tipo: "admin" };
+type Paso = { tipo: "elegir" } | { tipo: "pin"; vendedor: Vendedor };
 
 const LARGO_PIN = 6;
 
@@ -35,44 +36,44 @@ export function LoginCaja({ vendedores, errorCarga }: { vendedores: Vendedor[]; 
 
   return (
     <main className="grid min-h-dvh grid-rows-[auto_1fr] md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:grid-rows-1">
-      {/* Panel de marca */}
-      <section className="relative flex flex-col items-center justify-center gap-3 overflow-hidden bg-marca px-8 py-10 text-tinta md:py-0">
-        <Logo blanco className="w-[min(78%,420px)]" />
-        <p className="text-lg font-medium tracking-[0.08em] text-tinta">handmade jewelry</p>
-        <p className="etiqueta mt-6 rounded-full bg-tinta/10 px-4 py-2 text-tinta md:absolute md:bottom-10 md:mt-0">
-          Caja de feria
-        </p>
-      </section>
+      <PanelMarca rotulo="Caja de feria" />
 
       {/* Acceso */}
-      <section className="flex items-center justify-center px-6 py-10 md:px-12">
-        <div className="w-full max-w-[440px]">
-          <AnimatePresence mode="wait" initial={false}>
-            {paso.tipo === "elegir" && (
-              <motion.div key="elegir" {...transicion}>
-                <ElegirVendedor
-                  vendedores={vendedores}
-                  errorCarga={errorCarga}
-                  onElegir={(v) => setPaso({ tipo: "pin", vendedor: v })}
-                  onAdmin={() => setPaso({ tipo: "admin" })}
-                />
-              </motion.div>
-            )}
-            {paso.tipo === "pin" && (
-              <motion.div key={`pin-${paso.vendedor.id}`} {...transicion}>
-                <TecladoPin
-                  vendedor={paso.vendedor}
-                  puedeVolver={vendedores.length > 1}
-                  onVolver={() => setPaso({ tipo: "elegir" })}
-                />
-              </motion.div>
-            )}
-            {paso.tipo === "admin" && (
-              <motion.div key="admin" {...transicion}>
-                <AccesoAdmin onVolver={() => setPaso({ tipo: "elegir" })} />
-              </motion.div>
-            )}
-          </AnimatePresence>
+      <section className="flex flex-col px-6 pt-10 pb-6 md:px-12 md:pt-12">
+        <div className="flex flex-1 items-center justify-center">
+          <div className="w-full max-w-[440px]">
+            <AnimatePresence mode="wait" initial={false}>
+              {paso.tipo === "elegir" && (
+                <motion.div key="elegir" {...transicion}>
+                  <ElegirVendedor
+                    vendedores={vendedores}
+                    errorCarga={errorCarga}
+                    onElegir={(v) => setPaso({ tipo: "pin", vendedor: v })}
+                  />
+                </motion.div>
+              )}
+              {paso.tipo === "pin" && (
+                <motion.div key={`pin-${paso.vendedor.id}`} {...transicion}>
+                  <TecladoPin
+                    vendedor={paso.vendedor}
+                    puedeVolver={vendedores.length > 1}
+                    onVolver={() => setPaso({ tipo: "elegir" })}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+        {/* Fuera del flujo de vendedores, al pie y sin peso: quien vende no lo confunde con su nombre.
+            Siempre visible, también cuando hay un solo vendedor y la caja abre directo en el PIN. */}
+        <div className="mx-auto mt-10 flex w-full max-w-[440px] justify-center">
+          <Link
+            href="/admin/login"
+            className="presionable inline-flex min-h-12 items-center gap-2 rounded-xl px-3 text-[0.875rem] font-medium text-suave hover:bg-panel hover:text-texto"
+          >
+            <LockKeyhole className="size-4" strokeWidth={2} aria-hidden />
+            Acceso de administración
+          </Link>
         </div>
       </section>
     </main>
@@ -92,12 +93,10 @@ function ElegirVendedor({
   vendedores,
   errorCarga,
   onElegir,
-  onAdmin,
 }: {
   vendedores: Vendedor[];
   errorCarga: string | null;
   onElegir: (v: Vendedor) => void;
-  onAdmin: () => void;
 }) {
   return (
     <div>
@@ -135,14 +134,6 @@ function ElegirVendedor({
         </ul>
       )}
 
-      <button
-        type="button"
-        onClick={onAdmin}
-        className="presionable mt-10 inline-flex min-h-12 items-center gap-2 rounded-xl px-2 text-[0.9375rem] font-medium text-marca-700 hover:text-marca-900"
-      >
-        <KeyRound className="size-[18px]" strokeWidth={2} aria-hidden />
-        Entrar como administradora
-      </button>
     </div>
   );
 }
@@ -343,74 +334,5 @@ function Tecla({
     >
       {children}
     </button>
-  );
-}
-
-function AccesoAdmin({ onVolver }: { onVolver: () => void }) {
-  const router = useRouter();
-  const [enviando, iniciar] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const datos = new FormData(e.currentTarget);
-        iniciar(async () => {
-          const r = await entrarComoAdmin(String(datos.get("correo")), String(datos.get("contrasena"))).catch(
-            () => SIN_CONEXION,
-          );
-          if (r.ok) {
-            router.replace("/");
-            router.refresh();
-          } else setError(r.mensaje);
-        });
-      }}
-    >
-      <button
-        type="button"
-        onClick={onVolver}
-        className="presionable -ml-2 mb-6 inline-flex min-h-12 items-center gap-2 rounded-xl px-2 text-[0.9375rem] font-medium text-suave hover:text-texto"
-      >
-        <ArrowLeft className="size-[18px]" aria-hidden />
-        Volver
-      </button>
-      <h1 className="text-[1.75rem] font-semibold leading-tight text-texto">Administración</h1>
-      <p className="mt-2 text-base text-suave">Entra con tu correo y contraseña.</p>
-
-      <label className="mt-8 block">
-        <span className="etiqueta text-suave">Correo</span>
-        <input
-          name="correo"
-          type="email"
-          autoComplete="username"
-          required
-          className="mt-2 h-14 w-full rounded-xl border border-linea bg-white px-4 text-[1.0625rem] outline-none transition-[border-color,box-shadow] duration-150 focus:border-marca-700 focus:ring-4 focus:ring-marca-100"
-        />
-      </label>
-      <label className="mt-5 block">
-        <span className="etiqueta text-suave">Contraseña</span>
-        <input
-          name="contrasena"
-          type="password"
-          autoComplete="current-password"
-          required
-          className="mt-2 h-14 w-full rounded-xl border border-linea bg-white px-4 text-[1.0625rem] outline-none transition-[border-color,box-shadow] duration-150 focus:border-marca-700 focus:ring-4 focus:ring-marca-100"
-        />
-      </label>
-
-      <p aria-live="polite" className="mt-4 min-h-6 text-[0.9375rem] text-error">
-        {error}
-      </p>
-
-      <button
-        type="submit"
-        disabled={enviando}
-        className="presionable mt-2 inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-marca text-[1.0625rem] font-semibold text-tinta hover:bg-marca-hondo disabled:opacity-60"
-      >
-        {enviando && <LoaderCircle className="size-5 animate-spin" aria-hidden />}
-        Entrar
-      </button>
-    </form>
   );
 }

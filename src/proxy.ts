@@ -36,12 +36,24 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const conSesion = Boolean(data?.claims);
-  const enLogin = request.nextUrl.pathname.startsWith("/login");
+  const ruta = request.nextUrl.pathname;
   // /demo solo existe en desarrollo (la página devuelve 404 en producción).
-  if (request.nextUrl.pathname.startsWith("/demo")) return response;
+  // /auth/confirmar abre la sesión del enlace del correo: pasa con o sin sesión.
+  if (ruta.startsWith("/demo") || ruta.startsWith("/auth/")) return response;
 
-  if (!conSesion && !enLogin) return redirigir("/login");
-  if (conSesion && enLogin) return redirigir("/");
+  const enLogin = ruta === "/login" || ruta.startsWith("/login/");
+  const enLoginAdmin = ruta === "/admin/login";
+  const enAdmin = ruta === "/admin" || ruta.startsWith("/admin/");
+
+  if (!conSesion) {
+    if (enLogin || enLoginAdmin) return response;
+    // Sin sesión en "contraseña nueva" = el enlace del correo ya no sirve: se explica.
+    if (ruta === "/admin/nueva-contrasena") return redirigir("/admin/login?enlace=vencido");
+    return redirigir(enAdmin ? "/admin/login" : "/login");
+  }
+  // Con sesión, cada login manda a su casa; /admin devuelve a la caja a quien no es admin.
+  if (enLogin) return redirigir("/");
+  if (enLoginAdmin) return redirigir("/admin");
   return response;
 }
 

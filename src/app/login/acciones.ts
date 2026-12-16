@@ -87,43 +87,6 @@ async function verificarPin(perfilId: string, pin: string): Promise<ResultadoLog
   };
 }
 
-const entradaAdmin = z.object({
-  correo: z.email(),
-  contrasena: z.string().min(1),
-});
-
-export async function entrarComoAdmin(correo: string, contrasena: string): Promise<ResultadoLogin> {
-  const datos = entradaAdmin.safeParse({ correo: correo.trim(), contrasena });
-  if (!datos.success) return { ok: false, mensaje: "Escribe tu correo y contraseña." };
-
-  const supabase = await crearClienteServidor();
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: datos.data.correo,
-    password: datos.data.contrasena,
-  });
-  if (error) {
-    return {
-      ok: false,
-      mensaje:
-        error.code === "invalid_credentials"
-          ? "Correo o contraseña incorrectos."
-          : "No pudimos iniciar sesión. Intenta en un momento.",
-    };
-  }
-
-  // Solo admins entran por aquí (los vendedores usan su PIN).
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("rol, activo")
-    .eq("id", data.user.id)
-    .maybeSingle();
-  if (!perfil || perfil.rol !== "admin" || !perfil.activo) {
-    await supabase.auth.signOut();
-    return { ok: false, mensaje: "Esta cuenta no es de administración." };
-  }
-  return { ok: true };
-}
-
 export async function salir() {
   const supabase = await crearClienteServidor();
   await supabase.auth.signOut();
