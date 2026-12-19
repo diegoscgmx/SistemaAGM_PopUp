@@ -1,0 +1,442 @@
+"use client";
+import { ClipboardPaste, Copy, LoaderCircle, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { areaTexto, botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo, campoFila } from "@/components/admin/clases";
+import { CampoMonto } from "@/components/admin/CampoMonto";
+import { Aviso, Vacio } from "@/components/admin/ui";
+import { EtiquetaCampo } from "@/components/campos";
+import type { ProductoFeria } from "@/lib/admin/datos";
+import { plural, rangoFechas } from "@/lib/admin/formato";
+import { aCentavos, aTextoEditable, formatoCordobas } from "@/lib/dinero";
+import { leerPegado } from "@/lib/admin/pegado";
+import { normalizar } from "@/lib/venta/textos";
+import {
+  agregarProducto,
+  cambiarActivoProducto,
+  copiarCatalogo,
+  editarProducto,
+  importarCatalogo,
+  quitarProducto,
+} from "../../../acciones/catalogo";
+
+type Origen = { id: string; nombre: string; fechaInicio: string; fechaFin: string };
+type Panel = null | "agregar" | "pegar" | "copiar";
+
+export function EditorCatalogo({ feriaId, productos, origenes }: { feriaId: string; productos: ProductoFeria[]; origenes: Origen[] }) {
+  const [panel, setPanel] = useState<Panel>(null);
+  const [busqueda, setBusqueda] = useState("");
+  const [editando, setEditando] = useState<string | null>(null);
+  const ocultos = productos.filter((p) => !p.activo).length;
+
+  const q = normalizar(busqueda);
+  const visibles = q ? productos.filter((p) => normalizar(p.codigo).includes(q) || normalizar(p.nombre).includes(q)) : productos;
+  const alternar = (p: Panel) => setPanel((actual) => (actual === p ? null : p));
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={botonPrimario} aria-expanded={panel === "agregar"} onClick={() => alternar("agregar")}>
+          <Plus className="size-5" aria-hidden />
+          Agregar producto
+        </button>
+        <button type="button" className={botonBorde} aria-expanded={panel === "pegar"} onClick={() => alternar("pegar")}>
+          <ClipboardPaste className="size-[18px]" aria-hidden />
+          Pegar desde Excel
+        </button>
+        {origenes.length > 0 && (
+          <button type="button" className={botonBorde} aria-expanded={panel === "copiar"} onClick={() => alternar("copiar")}>
+            <Copy className="size-[18px]" aria-hidden />
+            Copiar de otra feria
+          </button>
+        )}
+      </div>
+
+      {panel === "agregar" && <AgregarProducto feriaId={feriaId} onListo={() => setPanel(null)} />}
+      {panel === "pegar" && <PegarExcel feriaId={feriaId} productos={productos} onListo={() => setPanel(null)} />}
+      {panel === "copiar" && <CopiarDe feriaId={feriaId} origenes={origenes} onListo={() => setPanel(null)} />}
+
+      {productos.length === 0 ? (
+        <div className="mt-6">
+          <Vacio titulo="El catálogo está vacío">
+            Agrega los productos uno por uno, pega las columnas Código, Nombre y Precio desde Excel, o copia el catálogo de otra feria. Solo lo que
+            esté aquí aparece en la caja.
+          </Vacio>
+        </div>
+      ) : (
+        <>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="relative min-w-0 flex-1 basis-64">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-suave" aria-hidden />
+              <input
+                type="search"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar por código o nombre"
+                aria-label="Buscar en el catálogo"
+                className={`${campoFila} bg-panel pl-10 focus:bg-white`}
+              />
+            </div>
+            <p className="numeros text-[0.875rem] text-suave">
+              {productos.length} {productos.length === 1 ? "producto" : "productos"}
+              {ocultos ? ` · ${ocultos} ${ocultos === 1 ? "oculto" : "ocultos"} en caja` : ""}
+            </p>
+          </div>
+          {visibles.length === 0 ? (
+            <p className="mt-4 rounded-xl bg-panel px-4 py-6 text-center text-[0.9375rem] text-suave">Ningún producto coincide.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-linea rounded-2xl border border-linea">
+              {visibles.map((p) =>
+                editando === p.id ? (
+                  <EditarFila key={p.id} producto={p} onListo={() => setEditando(null)} />
+                ) : (
+                  <Fila key={p.id} producto={p} onEditar={() => setEditando(p.id)} />
+                ),
+              )}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Fila({ producto: p, onEditar }: { producto: ProductoFeria; onEditar: () => void }) {
+  const [enviando, iniciar] = useTransition();
+  const [quitar, setQuitar] = useState(false);
+
+  const alternarActivo = () =>
+    iniciar(async () => {
+      const r = await cambiarActivoProducto(p.id, !p.activo);
+      if (!r.ok) toast.error(r.mensaje);
+    });
+
+  return (
+    <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 ${p.activo ? "" : "bg-panel/60"}`}>
+      <div className="min-w-0 flex-1 basis-40">
+        <p className="text-[0.8125rem] font-semibold tracking-[0.04em] text-marca-700">{p.codigo}</p>
+        <p className={`truncate text-[0.9375rem] font-medium ${p.activo ? "text-texto" : "text-suave"}`}>{p.nombre}</p>
+      </div>
+      <p className="numeros w-28 shrink-0 text-right text-[1.0625rem] font-semibold text-texto">{formatoCordobas(p.precio)}</p>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={p.activo}
+          aria-label={`${p.nombre}: ${p.activo ? "a la venta" : "oculto en caja"}`}
+          disabled={enviando}
+          onClick={alternarActivo}
+          className="presionable inline-flex h-12 items-center gap-2 rounded-xl px-2.5 text-[0.875rem] font-medium text-suave hover:bg-marca-50"
+        >
+          <span className={`relative h-6 w-10 rounded-full transition-colors duration-150 ${p.activo ? "bg-marca-700" : "bg-linea"}`} aria-hidden>
+            <span
+              className={`absolute top-0.5 left-0 size-5 rounded-full bg-white transition-transform duration-200 ease-[var(--ease-salida)] ${
+                p.activo ? "translate-x-[18px]" : "translate-x-0.5"
+              }`}
+            />
+          </span>
+          <span className="w-[4.5rem] text-left">{p.activo ? "A la venta" : "Oculto"}</span>
+        </button>
+        <button type="button" className={`${botonTexto} px-2.5`} onClick={onEditar} aria-label={`Editar ${p.nombre}`}>
+          <Pencil className="size-[18px]" aria-hidden />
+        </button>
+        {/* Ya vendido: no se puede quitar. El hueco mantiene alineados los precios. */}
+        {p.vendido && (
+          <span className={`${botonPeligroTexto} invisible px-2.5`} aria-hidden>
+            <Trash2 className="size-[18px]" />
+          </span>
+        )}
+        {!p.vendido &&
+          (quitar ? (
+            <button
+              type="button"
+              disabled={enviando}
+              className="presionable inline-flex h-12 items-center rounded-xl bg-error px-3 text-[0.875rem] font-semibold text-white"
+              onClick={() =>
+                iniciar(async () => {
+                  const r = await quitarProducto(p.id);
+                  if (!r.ok) {
+                    toast.error(r.mensaje);
+                    setQuitar(false);
+                  }
+                })
+              }
+              onBlur={() => setQuitar(false)}
+            >
+              ¿Quitar?
+            </button>
+          ) : (
+            <button type="button" className={`${botonPeligroTexto} px-2.5`} onClick={() => setQuitar(true)} aria-label={`Quitar ${p.nombre} del catálogo`}>
+              <Trash2 className="size-[18px]" aria-hidden />
+            </button>
+          ))}
+      </div>
+    </li>
+  );
+}
+
+function EditarFila({ producto: p, onListo }: { producto: ProductoFeria; onListo: () => void }) {
+  const [nombre, setNombre] = useState(p.nombre);
+  const [precio, setPrecio] = useState(aTextoEditable(p.precio));
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, iniciar] = useTransition();
+  const centavos = aCentavos(precio);
+
+  const guardar = () => {
+    if (!centavos) return setError("Escribe un precio mayor que cero.");
+    iniciar(async () => {
+      const r = await editarProducto(p.id, { nombre, precio: centavos });
+      if (!r.ok) return setError(r.mensaje);
+      toast.success(`${p.codigo} guardado.`);
+      onListo();
+    });
+  };
+
+  return (
+    <li className="bg-marca-50/60 px-4 py-4">
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          guardar();
+        }}
+      >
+        <p className="text-[0.8125rem] font-semibold tracking-[0.04em] text-marca-700">{p.codigo}</p>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <div className="space-y-1.5">
+            <EtiquetaCampo htmlFor={`nombre-${p.id}`}>Nombre</EtiquetaCampo>
+            <input id={`nombre-${p.id}`} className={campo} value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={160} autoFocus />
+          </div>
+          <div className="space-y-1.5">
+            <EtiquetaCampo htmlFor={`precio-${p.id}`}>Precio</EtiquetaCampo>
+            <CampoMonto id={`precio-${p.id}`} value={precio} onChange={(e) => setPrecio(e.target.value)} aria-invalid={!centavos} />
+          </div>
+        </div>
+        <p className="text-[0.8125rem] text-suave">El nombre cambia en todas las ferias que usan este código; el precio, solo en esta. Las ventas ya hechas no cambian.</p>
+        <Aviso>{error}</Aviso>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={enviando} className={botonPrimario}>
+            {enviando ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : null}
+            Guardar
+          </button>
+          <button type="button" className={`${botonTexto} text-suave`} onClick={onListo}>
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </li>
+  );
+}
+
+function AgregarProducto({ feriaId, onListo }: { feriaId: string; onListo: () => void }) {
+  const [codigo, setCodigo] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [precio, setPrecio] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, iniciar] = useTransition();
+  const centavos = aCentavos(precio);
+
+  const agregar = (otro: boolean) => {
+    if (!codigo.trim() || !nombre.trim()) return setError("Escribe el código y el nombre.");
+    if (!centavos) return setError("Escribe un precio mayor que cero.");
+    setError(null);
+    iniciar(async () => {
+      const r = await agregarProducto(feriaId, { codigo, nombre, precio: centavos });
+      if (!r.ok) return setError(r.mensaje);
+      toast.success(`${codigo.trim().toUpperCase()} agregado.`);
+      if (!otro) return onListo();
+      setCodigo("");
+      setNombre("");
+      setPrecio("");
+      document.getElementById("nuevo-codigo")?.focus();
+    });
+  };
+
+  return (
+    <form
+      className="mt-4 space-y-4 rounded-2xl border border-linea bg-panel p-4 md:p-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        agregar(true);
+      }}
+    >
+      <div className="grid gap-3 md:grid-cols-[160px_minmax(0,1fr)_180px]">
+        <div className="space-y-1.5">
+          <EtiquetaCampo htmlFor="nuevo-codigo">Código</EtiquetaCampo>
+          <input
+            id="nuevo-codigo"
+            className={`${campo} uppercase`}
+            value={codigo}
+            onChange={(e) => setCodigo(e.target.value)}
+            maxLength={40}
+            autoFocus
+            autoCapitalize="characters"
+            autoComplete="off"
+            placeholder="01-0078"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <EtiquetaCampo htmlFor="nuevo-nombre">Nombre</EtiquetaCampo>
+          <input id="nuevo-nombre" className={campo} value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={160} placeholder="Pulsera permanente oro 18k" />
+        </div>
+        <div className="space-y-1.5">
+          <EtiquetaCampo htmlFor="nuevo-precio">Precio</EtiquetaCampo>
+          <CampoMonto id="nuevo-precio" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="950" />
+        </div>
+      </div>
+      <p className="text-[0.8125rem] text-suave">Si el código ya existe en otra feria, se usa el mismo producto con este nombre.</p>
+      <Aviso>{error}</Aviso>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={enviando} className={botonPrimario}>
+          {enviando ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : null}
+          Agregar y seguir
+        </button>
+        <button type="button" disabled={enviando} className={botonBorde} onClick={() => agregar(false)}>
+          Agregar y cerrar
+        </button>
+        <button type="button" className={`${botonTexto} text-suave`} onClick={onListo}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pegar desde Excel: columnas Código, Nombre, Precio (tabuladas al copiar celdas)
+// ---------------------------------------------------------------------------
+function PegarExcel({ feriaId, productos, onListo }: { feriaId: string; productos: ProductoFeria[]; onListo: () => void }) {
+  const [texto, setTexto] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, iniciar] = useTransition();
+  const filas = leerPegado(texto);
+  const conError = filas.filter((f) => f.error);
+  const yaEstan = new Map(productos.map((p) => [p.codigo, p]));
+  const nuevos = filas.filter((f) => !yaEstan.has(f.codigo)).length;
+  const cambian = filas.length - nuevos;
+
+  const importar = () => {
+    setError(null);
+    iniciar(async () => {
+      const r = await importarCatalogo(
+        feriaId,
+        filas.map((f) => ({ codigo: f.codigo, nombre: f.nombre, precio: f.precio ?? 0 })),
+      );
+      if (!r.ok) return setError(r.mensaje);
+      const { agregados, actualizados } = r.datos;
+      toast.success(
+        [agregados && `${agregados} agregados`, actualizados && `${actualizados} actualizados`].filter(Boolean).join(" · ") || "Catálogo al día.",
+      );
+      onListo();
+    });
+  };
+
+  return (
+    <div className="mt-4 space-y-4 rounded-2xl border border-linea bg-panel p-4 md:p-5">
+      <div className="space-y-1.5">
+        <EtiquetaCampo htmlFor="pegado">Columnas Código, Nombre y Precio</EtiquetaCampo>
+        <textarea
+          id="pegado"
+          autoFocus
+          className={`${areaTexto} min-h-40 font-mono text-[0.875rem]`}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          placeholder={"01-0078\tPulsera permanente oro 18k\t900\n01-0079\tPulsera permanente plata 925\t700"}
+          spellCheck={false}
+        />
+        <p className="text-[0.8125rem] leading-snug text-suave">
+          En Excel selecciona las tres columnas, copia y pega aquí. Los códigos que ya estén en esta feria se actualizan con el nombre y precio nuevos.
+        </p>
+      </div>
+
+      {filas.length > 0 && (
+        <div className="max-h-72 overflow-auto rounded-xl border border-linea bg-white">
+          <table className="w-full text-left text-[0.875rem]">
+            <thead className="sticky top-0 bg-white text-[0.8125rem] text-suave">
+              <tr className="border-b border-linea">
+                <th scope="col" className="px-3 py-2 font-medium">Código</th>
+                <th scope="col" className="px-3 py-2 font-medium">Nombre</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Precio</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-linea">
+              {filas.map((f) => (
+                <tr key={f.linea} className={f.error ? "bg-error-fondo" : ""}>
+                  <td className="px-3 py-2 font-semibold whitespace-nowrap text-marca-700">{f.codigo || "—"}</td>
+                  <td className="px-3 py-2">
+                    {f.nombre || "—"}
+                    {f.error ? (
+                      <span className="block text-[0.8125rem] font-semibold text-error">Fila {f.linea}: {f.error}</span>
+                    ) : (
+                      yaEstan.has(f.codigo) && <span className="block text-[0.8125rem] text-suave">Ya está: se actualiza</span>
+                    )}
+                  </td>
+                  <td className="numeros px-3 py-2 text-right whitespace-nowrap">{f.precio ? formatoCordobas(f.precio) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Aviso>{error ?? (conError.length ? `Corrige ${conError.length === 1 ? "1 fila" : `${conError.length} filas`} marcadas en rojo antes de importar.` : null)}</Aviso>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={enviando || filas.length === 0 || conError.length > 0} className={botonPrimario} onClick={importar}>
+          {enviando ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : null}
+          {filas.length === 0
+            ? "Importar"
+            : nuevos && cambian
+              ? `Agregar ${nuevos} y actualizar ${cambian}`
+              : nuevos
+                ? `Agregar ${plural(nuevos, "producto", "productos")}`
+                : `Actualizar ${plural(cambian, "producto", "productos")}`}
+        </button>
+        <button type="button" className={`${botonTexto} text-suave`} onClick={onListo}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CopiarDe({ feriaId, origenes, onListo }: { feriaId: string; origenes: Origen[]; onListo: () => void }) {
+  const [origen, setOrigen] = useState(origenes[0]?.id ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, iniciar] = useTransition();
+  return (
+    <form
+      className="mt-4 space-y-4 rounded-2xl border border-linea bg-panel p-4 md:p-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        iniciar(async () => {
+          const r = await copiarCatalogo(feriaId, origen);
+          if (!r.ok) return setError(r.mensaje);
+          toast.success(r.datos ? `${r.datos} productos copiados.` : "No había productos nuevos que copiar.");
+          onListo();
+        });
+      }}
+    >
+      <div className="max-w-lg space-y-1.5">
+        <EtiquetaCampo htmlFor="origen-catalogo">Feria de origen</EtiquetaCampo>
+        <select id="origen-catalogo" className={campo} value={origen} onChange={(e) => setOrigen(e.target.value)}>
+          {origenes.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.nombre} ({rangoFechas(o.fechaInicio, o.fechaFin)})
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="text-[0.8125rem] text-suave">Copia los productos a la venta con sus precios. Lo que ya esté en esta feria no se toca.</p>
+      <Aviso>{error}</Aviso>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={enviando || !origen} className={botonPrimario}>
+          {enviando ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : null}
+          Copiar catálogo
+        </button>
+        <button type="button" className={`${botonTexto} text-suave`} onClick={onListo}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}

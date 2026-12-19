@@ -206,6 +206,7 @@ Ejemplo 2x1 mezclable: oro C$900 ×2 + plata C$700 ×2 → orden 900, 900, 700, 
 - **Días**: si `promocion_dias` está vacía, aplica todos los días; si no, solo esos días.
 - **No-solape** (D2): un producto no puede tener dos promos activas el mismo día. Se valida al guardar.
 - **Copiar promos** de otra feria: `copiar_promociones(origen, destino)`. Empareja productos por código; los días no se copian.
+- **Guardar desde el panel**: `guardar_promocion(...)` crea o edita la promo con sus productos y días en una sola transacción (migración `20261217000000_panel_admin`). Si la regla de no-solape la rechaza, no queda nada a medias. Solo admin.
 - **Una promo ya usada en ventas** no puede cambiar sus reglas (tipo, N, M, %, precio). Se puede renombrar o desactivar; para otras reglas se crea una nueva.
 - **Extensible**: un tipo nuevo (p. ej. “compra X y lleva Y gratis”) es un valor más en el enum, sus columnas y una rama más en el cálculo, sin tocar ventas.
 
@@ -346,5 +347,7 @@ PGHOST=localhost PGPORT=5432 supabase/tests/run.sh
 # corre los 24 escenarios dos veces: sin y con permisos automáticos
 # TODAS LAS PRUEBAS OK
 ```
+
+Las migraciones posteriores tienen su propio archivo de escenarios, que se corre sobre una BD con el stub y **todas** las migraciones: `02_endurecimiento.sql` y `03_panel_admin.sql` (`guardar_promocion`). En Windows, con `PGCLIENTENCODING=UTF8` para que los acentos de los mensajes coincidan.
 
 Con la CLI de Supabase (`supabase start` + `supabase db reset`) la migración se aplica sobre el Supabase real local; ahí no hace falta el archivo `00_stub_supabase.sql`.

@@ -1,4 +1,5 @@
-import { LogOut } from "lucide-react";
+import { LayoutDashboard, LogOut } from "lucide-react";
+import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { salir } from "@/app/login/acciones";
 import type { DiaAbierto, Sesion } from "@/lib/venta/datos";
@@ -32,7 +33,17 @@ export function BarraSuperior({
         {tasaDolar ? <CalculadoraDolar tasa={tasaDolar} totalCentavos={totalCentavos} /> : null}
         <span className="hidden text-[0.9375rem] font-medium sm:inline">{sesion.nombre}</span>
         {sesion.rol === "admin" && (
-          <span className="etiqueta rounded-full bg-tinta/10 px-2.5 py-1">Admin</span>
+          // Quien administra vuelve al panel desde la caja con un toque.
+          <Link
+            href="/admin"
+            aria-label="Volver al panel de administración"
+            className="presionable group inline-flex h-12 items-center rounded-xl px-1"
+          >
+            <span className="etiqueta inline-flex items-center gap-1.5 rounded-full bg-tinta/10 px-2.5 py-1 transition-colors duration-150 group-hover:bg-tinta/20">
+              <LayoutDashboard className="size-3.5" aria-hidden />
+              Admin
+            </span>
+          </Link>
         )}
         <form action={salir}>
           <button
