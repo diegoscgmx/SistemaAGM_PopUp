@@ -1,15 +1,15 @@
 "use client";
-import { ClipboardPaste, Copy, LoaderCircle, Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { useState, useTransition } from "react";
+import { Copy, Download, FileSpreadsheet, LoaderCircle, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { areaTexto, botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo, campoFila } from "@/components/admin/clases";
+import { botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo, campoFila } from "@/components/admin/clases";
 import { CampoMonto } from "@/components/admin/CampoMonto";
 import { Aviso, Vacio } from "@/components/admin/ui";
 import { EtiquetaCampo } from "@/components/campos";
 import type { ProductoFeria } from "@/lib/admin/datos";
 import { plural, rangoFechas } from "@/lib/admin/formato";
 import { aCentavos, aTextoEditable, formatoCordobas } from "@/lib/dinero";
-import { leerPegado } from "@/lib/admin/pegado";
+import type { FilaCatalogo } from "@/lib/admin/excelCatalogo";
 import { normalizar } from "@/lib/venta/textos";
 import {
   agregarProducto,
@@ -21,7 +21,7 @@ import {
 } from "../../../acciones/catalogo";
 
 type Origen = { id: string; nombre: string; fechaInicio: string; fechaFin: string };
-type Panel = null | "agregar" | "pegar" | "copiar";
+type Panel = null | "agregar" | "importar" | "copiar";
 
 export function EditorCatalogo({ feriaId, productos, origenes }: { feriaId: string; productos: ProductoFeria[]; origenes: Origen[] }) {
   const [panel, setPanel] = useState<Panel>(null);
@@ -40,9 +40,9 @@ export function EditorCatalogo({ feriaId, productos, origenes }: { feriaId: stri
           <Plus className="size-5" aria-hidden />
           Agregar producto
         </button>
-        <button type="button" className={botonBorde} aria-expanded={panel === "pegar"} onClick={() => alternar("pegar")}>
-          <ClipboardPaste className="size-[18px]" aria-hidden />
-          Pegar desde Excel
+        <button type="button" className={botonBorde} aria-expanded={panel === "importar"} onClick={() => alternar("importar")}>
+          <FileSpreadsheet className="size-[18px]" aria-hidden />
+          Importar Excel
         </button>
         {origenes.length > 0 && (
           <button type="button" className={botonBorde} aria-expanded={panel === "copiar"} onClick={() => alternar("copiar")}>
@@ -53,13 +53,13 @@ export function EditorCatalogo({ feriaId, productos, origenes }: { feriaId: stri
       </div>
 
       {panel === "agregar" && <AgregarProducto feriaId={feriaId} onListo={() => setPanel(null)} />}
-      {panel === "pegar" && <PegarExcel feriaId={feriaId} productos={productos} onListo={() => setPanel(null)} />}
+      {panel === "importar" && <ImportarExcel feriaId={feriaId} productos={productos} onListo={() => setPanel(null)} />}
       {panel === "copiar" && <CopiarDe feriaId={feriaId} origenes={origenes} onListo={() => setPanel(null)} />}
 
       {productos.length === 0 ? (
         <div className="mt-6">
           <Vacio titulo="El catálogo está vacío">
-            Agrega los productos uno por uno, pega las columnas Código, Nombre y Precio desde Excel, o copia el catálogo de otra feria. Solo lo que
+            Agrega los productos uno por uno, impórtalos desde un archivo de Excel con la plantilla, o copia el catálogo de otra feria. Solo lo que
             esté aquí aparece en la caja.
           </Vacio>
         </div>
@@ -303,24 +303,66 @@ function AgregarProducto({ feriaId, onListo }: { feriaId: string; onListo: () =>
 }
 
 // ---------------------------------------------------------------------------
-// Pegar desde Excel: columnas Código, Nombre, Precio (tabuladas al copiar celdas)
+// Importar Excel: se descarga la plantilla, se llena y se sube el archivo.
+// Antes de guardar se ve lo que entra y qué filas tienen errores.
 // ---------------------------------------------------------------------------
-function PegarExcel({ feriaId, productos, onListo }: { feriaId: string; productos: ProductoFeria[]; onListo: () => void }) {
-  const [texto, setTexto] = useState("");
+function ImportarExcel({ feriaId, productos, onListo }: { feriaId: string; productos: ProductoFeria[]; onListo: () => void }) {
+  const [archivo, setArchivo] = useState<string | null>(null);
+  const [filas, setFilas] = useState<FilaCatalogo[] | null>(null);
+  const [leyendo, setLeyendo] = useState(false);
+  const [bajando, setBajando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviando, iniciar] = useTransition();
-  const filas = leerPegado(texto);
-  const conError = filas.filter((f) => f.error);
+  const entrada = useRef<HTMLInputElement>(null);
+
+  const lista = filas ?? [];
+  const conError = lista.filter((f) => f.error);
   const yaEstan = new Map(productos.map((p) => [p.codigo, p]));
-  const nuevos = filas.filter((f) => !yaEstan.has(f.codigo)).length;
-  const cambian = filas.length - nuevos;
+  const validas = lista.filter((f) => !f.error);
+  const nuevos = validas.filter((f) => !yaEstan.has(f.codigo)).length;
+  const cambian = validas.length - nuevos;
+
+  const bajarPlantilla = async () => {
+    setBajando(true);
+    try {
+      const { descargarPlantilla } = await import("@/lib/admin/plantillaCatalogo");
+      await descargarPlantilla();
+    } catch {
+      toast.error("No se pudo crear la plantilla. Intenta otra vez.");
+    } finally {
+      setBajando(false);
+    }
+  };
+
+  const leer = async (f: File | undefined) => {
+    if (!f) return;
+    setError(null);
+    setArchivo(f.name);
+    setFilas(null);
+    if (!/\.xlsx$/i.test(f.name)) {
+      setError("El archivo debe ser de Excel (.xlsx). Si es .xls o .csv, ábrelo en Excel y guárdalo como .xlsx.");
+      return;
+    }
+    setLeyendo(true);
+    try {
+      const { leerArchivoCatalogo } = await import("@/lib/admin/plantillaCatalogo");
+      const leidas = await leerArchivoCatalogo(f);
+      setFilas(leidas);
+      if (leidas.length === 0) setError("El archivo no tiene productos. Llena la hoja «Catálogo» desde la fila 2.");
+    } catch {
+      setError("No se pudo leer el archivo. Revisa que sea la plantilla guardada como Excel (.xlsx).");
+    } finally {
+      setLeyendo(false);
+      if (entrada.current) entrada.current.value = ""; // permite volver a elegir el mismo archivo ya corregido
+    }
+  };
 
   const importar = () => {
     setError(null);
     iniciar(async () => {
       const r = await importarCatalogo(
         feriaId,
-        filas.map((f) => ({ codigo: f.codigo, nombre: f.nombre, precio: f.precio ?? 0 })),
+        lista.map((f) => ({ codigo: f.codigo, nombre: f.nombre, precio: f.precio ?? 0 })),
       );
       if (!r.ok) return setError(r.mensaje);
       const { agregados, actualizados } = r.datos;
@@ -332,46 +374,71 @@ function PegarExcel({ feriaId, productos, onListo }: { feriaId: string; producto
   };
 
   return (
-    <div className="mt-4 space-y-4 rounded-2xl border border-linea bg-panel p-4 md:p-5">
-      <div className="space-y-1.5">
-        <EtiquetaCampo htmlFor="pegado">Columnas Código, Nombre y Precio</EtiquetaCampo>
-        <textarea
-          id="pegado"
-          autoFocus
-          className={`${areaTexto} min-h-40 font-mono text-[0.875rem]`}
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          placeholder={"01-0078\tPulsera permanente oro 18k\t900\n01-0079\tPulsera permanente plata 925\t700"}
-          spellCheck={false}
-        />
-        <p className="text-[0.8125rem] leading-snug text-suave">
-          En Excel selecciona las tres columnas, copia y pega aquí. Los códigos que ya estén en esta feria se actualizan con el nombre y precio nuevos.
-        </p>
-      </div>
+    <div className="mt-4 space-y-5 rounded-2xl border border-linea bg-panel p-4 md:p-5">
+      <ol className="grid gap-3 md:grid-cols-2">
+        <li className="flex flex-col gap-3 rounded-xl border border-linea bg-white p-4">
+          <div>
+            <p className="text-[0.9375rem] font-semibold text-texto">1. Descarga la plantilla</p>
+            <p className="mt-1 text-[0.8125rem] leading-snug text-suave">Trae las columnas Código, Nombre y Precio, y una hoja con instrucciones y un ejemplo.</p>
+          </div>
+          <button type="button" className={`${botonBorde} mt-auto self-start`} onClick={bajarPlantilla} disabled={bajando}>
+            {bajando ? <LoaderCircle className="size-[18px] animate-spin" aria-hidden /> : <Download className="size-[18px]" aria-hidden />}
+            Descargar plantilla
+          </button>
+        </li>
+        <li className="flex flex-col gap-3 rounded-xl border border-linea bg-white p-4">
+          <div>
+            <p className="text-[0.9375rem] font-semibold text-texto">2. Sube el archivo lleno</p>
+            <p className="mt-1 text-[0.8125rem] leading-snug text-suave">
+              {archivo ? (
+                <>
+                  Archivo: <span className="font-medium break-all text-texto">{archivo}</span>
+                </>
+              ) : (
+                "Antes de guardar vas a ver lo que entra. Los códigos que ya estén en esta feria se actualizan."
+              )}
+            </p>
+          </div>
+          <input
+            ref={entrada}
+            id="archivo-catalogo"
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            className="sr-only"
+            onChange={(e) => leer(e.target.files?.[0])}
+          />
+          <label htmlFor="archivo-catalogo" className={`${botonBorde} mt-auto cursor-pointer self-start ${leyendo ? "pointer-events-none opacity-60" : ""}`}>
+            {leyendo ? <LoaderCircle className="size-[18px] animate-spin" aria-hidden /> : <Upload className="size-[18px]" aria-hidden />}
+            {archivo ? "Elegir otro archivo" : "Elegir archivo"}
+          </label>
+        </li>
+      </ol>
 
-      {filas.length > 0 && (
-        <div className="max-h-72 overflow-auto rounded-xl border border-linea bg-white">
+      {lista.length > 0 && (
+        <div className="max-h-80 overflow-auto rounded-xl border border-linea bg-white">
           <table className="w-full text-left text-[0.875rem]">
             <thead className="sticky top-0 bg-white text-[0.8125rem] text-suave">
               <tr className="border-b border-linea">
+                <th scope="col" className="w-14 px-3 py-2 text-right font-medium">Fila</th>
                 <th scope="col" className="px-3 py-2 font-medium">Código</th>
                 <th scope="col" className="px-3 py-2 font-medium">Nombre</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">Precio</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-linea">
-              {filas.map((f) => (
+              {lista.map((f) => (
                 <tr key={f.linea} className={f.error ? "bg-error-fondo" : ""}>
-                  <td className="px-3 py-2 font-semibold whitespace-nowrap text-marca-700">{f.codigo || "—"}</td>
-                  <td className="px-3 py-2">
+                  <td className="numeros px-3 py-2 text-right align-top text-suave">{f.linea}</td>
+                  <td className="px-3 py-2 align-top font-semibold whitespace-nowrap text-marca-700">{f.codigo || "—"}</td>
+                  <td className="px-3 py-2 align-top">
                     {f.nombre || "—"}
                     {f.error ? (
-                      <span className="block text-[0.8125rem] font-semibold text-error">Fila {f.linea}: {f.error}</span>
+                      <span className="block text-[0.8125rem] font-semibold text-error">{f.error}</span>
                     ) : (
                       yaEstan.has(f.codigo) && <span className="block text-[0.8125rem] text-suave">Ya está: se actualiza</span>
                     )}
                   </td>
-                  <td className="numeros px-3 py-2 text-right whitespace-nowrap">{f.precio ? formatoCordobas(f.precio) : "—"}</td>
+                  <td className="numeros px-3 py-2 text-right align-top whitespace-nowrap">{f.precio ? formatoCordobas(f.precio) : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -379,11 +446,16 @@ function PegarExcel({ feriaId, productos, onListo }: { feriaId: string; producto
         </div>
       )}
 
-      <Aviso>{error ?? (conError.length ? `Corrige ${conError.length === 1 ? "1 fila" : `${conError.length} filas`} marcadas en rojo antes de importar.` : null)}</Aviso>
+      <Aviso>
+        {error ??
+          (conError.length
+            ? `${conError.length === 1 ? "1 fila tiene" : `${conError.length} filas tienen`} errores (en rojo). Corrígelas en Excel y vuelve a subir el archivo.`
+            : null)}
+      </Aviso>
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={enviando || filas.length === 0 || conError.length > 0} className={botonPrimario} onClick={importar}>
+        <button type="button" disabled={enviando || lista.length === 0 || conError.length > 0} className={botonPrimario} onClick={importar}>
           {enviando ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : null}
-          {filas.length === 0
+          {lista.length === 0
             ? "Importar"
             : nuevos && cambian
               ? `Agregar ${nuevos} y actualizar ${cambian}`
