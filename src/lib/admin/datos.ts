@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { crearClienteServidor } from "@/lib/supabase/servidor";
 import { obtenerAdmin, type SesionAdmin } from "./sesion";
+import type { FilaFacturaDia } from "./facturar";
 import { hoyEnManagua } from "./formato";
 
 // Todo se lee con la sesión de la admin: el RLS de la base es quien decide.
@@ -486,18 +487,13 @@ export async function cargarFeria(supabase: Cliente, feriaId: string): Promise<{
 }
 
 export interface ReporteFeria {
-  facturacion: FilaFacturacion[];
-  promos: FilaPromo[];
   vendedores: { nombre: string; ventas: number; total: number }[];
 }
 
+/** Lo vendido por cada vendedor (el detalle por producto está en Facturar). */
 export async function cargarReporteFeria(supabase: Cliente, diaIds: string[]): Promise<ReporteFeria> {
-  if (!diaIds.length) return { facturacion: [], promos: [], vendedores: [] };
-  const [factR, promosR, ventasR] = await Promise.all([
-    supabase.from("v_facturacion_dia").select("*").in("feria_dia_id", diaIds),
-    supabase.from("v_descuentos_promocion").select("*").in("feria_dia_id", diaIds),
-    supabase.from("v_ventas").select("vendedor_nombre, total_centavos").in("feria_dia_id", diaIds).eq("anulada", false),
-  ]);
+  if (!diaIds.length) return { vendedores: [] };
+  const ventasR = await supabase.from("v_ventas").select("vendedor_nombre, total_centavos").in("feria_dia_id", diaIds).eq("anulada", false);
   const vendedores = new Map<string, { nombre: string; ventas: number; total: number }>();
   for (const v of exigir(ventasR, "ventas") ?? []) {
     const fila = vendedores.get(v.vendedor_nombre) ?? { nombre: v.vendedor_nombre, ventas: 0, total: 0 };
@@ -505,11 +501,7 @@ export async function cargarReporteFeria(supabase: Cliente, diaIds: string[]): P
     fila.total += n(v.total_centavos);
     vendedores.set(v.vendedor_nombre, fila);
   }
-  return {
-    facturacion: aFacturacion(exigir(factR, "facturación") ?? []),
-    promos: aPromos(exigir(promosR, "promos") ?? []),
-    vendedores: [...vendedores.values()].sort((a, b) => b.total - a.total),
-  };
+  return { vendedores: [...vendedores.values()].sort((a, b) => b.total - a.total) };
 }
 
 // ---------------------------------------------------------------------------
@@ -625,4 +617,42 @@ export async function cargarPersonas(supabase: Cliente): Promise<Persona[]> {
 export async function cargarAjustes(supabase: Cliente): Promise<{ tasaDolar: number; actualizadoEn: string | null }> {
   const fila = exigir(await supabase.from("ajustes").select("tasa_dolar, actualizado_en").maybeSingle(), "ajustes");
   return { tasaDolar: fila ? Number(fila.tasa_dolar) : 36.62, actualizadoEn: fila?.actualizado_en ?? null };
+}
+
+// ---------------------------------------------------------------------------
+// Resumen para facturar
+// ---------------------------------------------------------------------------
+export interface DatosFacturar {
+  dias: { id: string; fecha: string; estado: EstadoDia }[];
+  filas: FilaFacturaDia[];
+}
+
+/** Días de la feria y lo vendido en cada uno, producto por producto. */
+export async function cargarFacturar(supabase: Cliente, feriaId: string): Promise<DatosFacturar> {
+  const dias = (exigir(await supabase.from("feria_dias").select("id, fecha, estado").eq("feria_id", feriaId).order("fecha"), "días") ?? []).map(
+    (d: any) => ({ id: d.id as string, fecha: d.fecha as string, estado: d.estado as EstadoDia }),
+  );
+  if (!dias.length) return { dias, filas: [] };
+  const filas = exigir(
+    await supabase
+      .from("v_facturacion_dia")
+      .select("feria_dia_id, codigo, nombre, precio_unitario_centavos, cantidad, descuento_centavos, total_centavos")
+      .in(
+        "feria_dia_id",
+        dias.map((d) => d.id),
+      ),
+    "facturación",
+  );
+  return {
+    dias,
+    filas: (filas ?? []).map((f: any) => ({
+      diaId: f.feria_dia_id,
+      codigo: f.codigo,
+      nombre: f.nombre,
+      precioUnitario: n(f.precio_unitario_centavos),
+      cantidad: n(f.cantidad),
+      descuento: n(f.descuento_centavos),
+      total: n(f.total_centavos),
+    })),
+  };
 }

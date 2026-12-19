@@ -10,7 +10,7 @@ import { NavPanel } from "./NavPanel";
 export default function LayoutPanel({ children }: LayoutProps<"/admin">) {
   return (
     <div className="min-h-dvh bg-white">
-      <header className="sticky top-0 z-20 bg-marca text-tinta">
+      <header className="sticky top-0 z-20 bg-marca text-tinta print:hidden">
         <div className="mx-auto flex h-16 max-w-[1366px] items-center gap-3 px-4 md:px-6">
           <Link href="/admin" className="shrink-0 rounded-lg" aria-label="Inicio del panel">
             <Logo blanco className="w-[108px]" />

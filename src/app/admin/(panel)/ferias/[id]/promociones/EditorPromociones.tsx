@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo, campoFila } from "@/components/admin/clases";
 import { CampoMonto } from "@/components/admin/CampoMonto";
+import { Segmentado } from "@/components/admin/Segmentado";
 import { Aviso, ChipPromo, Vacio } from "@/components/admin/ui";
 import { EtiquetaCampo } from "@/components/campos";
 import type { PromocionAdmin, ProductoFeria } from "@/lib/admin/datos";
@@ -203,44 +204,6 @@ const TIPOS: { tipo: Tipo; texto: string }[] = [
   { tipo: "precio_especial", texto: "Precio especial" },
 ];
 
-/** Control segmentado de 48px: la opción elegida en blanco con borde, el resto en panel. */
-function Segmentado<T extends string>({
-  opciones,
-  valor,
-  onCambio,
-  etiquetaGrupo,
-  deshabilitado,
-}: {
-  opciones: { valor: T; texto: string; deshabilitada?: boolean }[];
-  valor: T;
-  onCambio: (v: T) => void;
-  etiquetaGrupo: string;
-  deshabilitado?: boolean;
-}) {
-  return (
-    <div role="radiogroup" aria-label={etiquetaGrupo} className="inline-flex flex-wrap gap-1 rounded-xl bg-panel p-1">
-      {opciones.map((o) => {
-        const elegido = o.valor === valor;
-        return (
-          <button
-            key={o.valor}
-            type="button"
-            role="radio"
-            aria-checked={elegido}
-            disabled={deshabilitado || o.deshabilitada}
-            onClick={() => onCambio(o.valor)}
-            className={`presionable inline-flex h-11 items-center gap-1.5 rounded-lg px-3.5 text-[0.9375rem] font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
-              elegido ? "bg-white text-texto ring-1 ring-marca-700" : "text-suave hover:text-texto"
-            }`}
-          >
-            {elegido && <Check className="size-4 text-marca-700" aria-hidden />}
-            {o.texto}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 function FormPromo({
   feriaId,

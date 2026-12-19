@@ -9,7 +9,6 @@ import { ChipDiferencia, ChipEstado, ChipPromo, Vacio } from "@/components/admin
 import { cargarFeria, cargarReporteFeria, exigirAdmin, type DiaFeria } from "@/lib/admin/datos";
 import { hoyEnManagua, partesFecha, plural } from "@/lib/admin/formato";
 import { formatoCordobas, formatoDolares } from "@/lib/dinero";
-import { TablaFacturacion, TablaPromos } from "../../dias/VistaDia";
 
 export const metadata = { title: "Feria · Administración · AguaMarina" };
 
@@ -92,7 +91,7 @@ async function Resumen({ params }: Pick<PageProps<"/admin/ferias/[id]">, "params
         </h2>
         {conCaja.length === 0 ? (
           <div className="mt-4">
-            <Vacio titulo="Aún no hay nada que reportar">Cuando se abra la primera caja, aquí verás lo vendido por día, por método, por producto y por vendedor.</Vacio>
+            <Vacio titulo="Aún no hay nada que reportar">Cuando se abra la primera caja, aquí verás lo vendido por día, por método de pago y por vendedor.</Vacio>
           </div>
         ) : (
           <>
@@ -131,19 +130,13 @@ async function Resumen({ params }: Pick<PageProps<"/admin/ferias/[id]">, "params
               </>
             )}
 
-            {reporte.facturacion.length > 0 && (
-              <>
-                <h3 className="mt-10 text-[1.0625rem] font-semibold text-texto">Por producto</h3>
-                <p className="mt-1 text-[0.9375rem] text-suave">Todos los días juntos, sin ventas anuladas.</p>
-                <TablaFacturacion filas={reporte.facturacion} />
-              </>
-            )}
-            {reporte.promos.length > 0 && (
-              <>
-                <h3 className="mt-10 text-[1.0625rem] font-semibold text-texto">Promociones aplicadas</h3>
-                <TablaPromos filas={reporte.promos} />
-              </>
-            )}
+            <p className="mt-8 text-[0.9375rem] text-suave">
+              El detalle por producto, con las promociones, está en{" "}
+              <Link href={`/admin/ferias/${id}/facturar`} className="font-semibold text-marca-700 underline-offset-4 hover:underline">
+                Facturar
+              </Link>
+              .
+            </p>
           </>
         )}
       </section>

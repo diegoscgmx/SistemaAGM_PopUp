@@ -10,10 +10,10 @@ import { TabsFeria } from "./TabsFeria";
 
 export default function LayoutFeria({ children, params }: LayoutProps<"/admin/ferias/[id]">) {
   return (
-    <main className="mx-auto max-w-[1100px] px-4 pt-5 pb-16 md:px-6">
+    <main className="mx-auto max-w-[1100px] px-4 pt-5 pb-16 md:px-6 print:max-w-none print:p-0">
       <Link
         href="/admin/ferias"
-        className="presionable -ml-2 inline-flex h-12 items-center gap-1 rounded-xl px-2 text-[0.9375rem] font-medium text-marca-700 hover:bg-marca-50"
+        className="presionable -ml-2 inline-flex h-12 print:hidden items-center gap-1 rounded-xl px-2 text-[0.9375rem] font-medium text-marca-700 hover:bg-marca-50"
       >
         <ChevronLeft className="size-[18px]" aria-hidden />
         Ferias
@@ -21,7 +21,7 @@ export default function LayoutFeria({ children, params }: LayoutProps<"/admin/fe
       <Suspense fallback={<div className="mt-1 h-[124px]" aria-busy="true" />}>
         <Encabezado params={params} />
       </Suspense>
-      <div className="mt-8">{children}</div>
+      <div className="mt-8 print:mt-4">{children}</div>
     </main>
   );
 }

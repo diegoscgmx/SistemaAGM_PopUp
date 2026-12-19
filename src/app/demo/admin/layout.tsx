@@ -8,7 +8,7 @@ export default function LayoutDemoAdmin({ children }: { children: ReactNode }) {
   if (process.env.NODE_ENV === "production") notFound();
   return (
     <div className="min-h-dvh bg-white">
-      <header className="sticky top-0 z-20 bg-marca text-tinta">
+      <header className="sticky top-0 z-20 bg-marca text-tinta print:hidden">
         <div className="mx-auto flex h-16 max-w-[1366px] items-center gap-3 px-4 md:px-6">
           <Logo blanco className="w-[108px]" />
           <span className="etiqueta shrink-0 rounded-full bg-tinta/10 px-2.5 py-1">Admin</span>

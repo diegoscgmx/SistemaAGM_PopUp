@@ -7,13 +7,14 @@ export function TabsFeria({ feriaId, productos, promos }: { feriaId: string; pro
   const ruta = usePathname();
   const base = `/admin/ferias/${feriaId}`;
   const tabs = [
-    { href: base, texto: "Días y reporte" },
+    { href: base, texto: "Resumen" },
     { href: `${base}/catalogo`, texto: "Catálogo", cuenta: productos },
     { href: `${base}/promociones`, texto: "Promociones", cuenta: promos },
+    { href: `${base}/facturar`, texto: "Facturar" },
     { href: `${base}/datos`, texto: "Datos" },
   ];
   return (
-    <nav aria-label="Secciones de la feria" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+    <nav aria-label="Secciones de la feria" className="print:hidden -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
       <ul className="flex min-w-max gap-1 border-b border-linea">
         {tabs.map((t) => {
           const actual = ruta === t.href;

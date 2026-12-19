@@ -203,3 +203,26 @@ export const diaPendienteDemo: DetalleDia = {
   facturacion: [],
   promos: [],
 };
+
+// Resumen para facturar: tres días con ventas (el 17 sigue abierto).
+const fd = (diaId: string, codigo: string, precio: number, cantidad: number, descuento = 0) => {
+  const p = productosDemo.find((x) => x.codigo === codigo)!;
+  return { diaId, codigo, nombre: p.nombre, precioUnitario: C(precio), cantidad, descuento: C(descuento), total: C(precio * cantidad - descuento) };
+};
+export const diasFacturarDemo = diasDemo.map((d) => ({
+  ...d,
+  estado: (d.fecha < "2026-12-17" ? "cerrado" : d.fecha === "2026-12-17" ? "abierto" : "pendiente") as "cerrado" | "abierto" | "pendiente",
+}));
+export const filasFacturarDemo = [
+  fd("dia-15", "01-0078", 900, 4, 1800),
+  fd("dia-15", "02-0011", 450.5, 3),
+  fd("dia-15", "03-0005", 850, 2),
+  fd("dia-15", "04-0002", 300, 5),
+  fd("dia-16", "01-0078", 900, 2, 900),
+  fd("dia-16", "01-0079", 700, 3, 700),
+  fd("dia-16", "02-0034", 520, 2),
+  fd("dia-16", "03-0019", 1200, 1),
+  fd("dia-17", "01-0078", 950, 1),
+  fd("dia-17", "04-0015", 380, 2),
+  fd("dia-17", "02-0011", 450.5, 1),
+];
