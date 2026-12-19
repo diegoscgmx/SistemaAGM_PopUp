@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armarFactura, montoPlano, textoParaCopiar, type FilaFacturaDia } from "./facturar";
+import { armarFactura, tablaFactura, type FilaFacturaDia } from "./facturar";
 
 const fila = (diaId: string, codigo: string, precio: number, cantidad: number, descuento = 0): FilaFacturaDia => ({
   diaId,
@@ -40,29 +40,24 @@ describe("armarFactura", () => {
   });
 });
 
-describe("textoParaCopiar", () => {
+describe("tablaFactura", () => {
   const f = armarFactura(filas, new Set(["d1"]));
 
   it("con descuento por línea", () => {
-    expect(textoParaCopiar(f, "por_linea").split("\n")).toEqual([
-      "Código\tDescripción\tCantidad\tPrecio\tDescuento\tTotal",
-      "01-0078\tProducto 01-0078\t2\t900.00\t900.00\t900.00",
-      "02-0011\tProducto 02-0011\t1\t450.50\t0.00\t450.50",
-      "\tTOTAL\t3\t\t900.00\t1350.50",
+    const t = tablaFactura(f, "por_linea");
+    expect(t.encabezado).toEqual(["Código", "Descripción", "Cant.", "Precio", "Descuento", "Total"]);
+    expect(t.filas).toEqual([
+      ["01-0078", "Producto 01-0078", "2", "C$900.00", "-C$900.00", "C$900.00"],
+      ["02-0011", "Producto 02-0011", "1", "C$450.50", "—", "C$450.50"],
     ]);
+    expect(t.pie).toEqual([["", "Total", "3", "", "-C$900.00", "C$1,350.50"]]);
   });
 
   it("con el descuento en una línea al final", () => {
-    expect(textoParaCopiar(f, "al_final").split("\n").slice(-3)).toEqual([
-      "\tSubtotal\t3\t\t2250.50",
-      "\tDescuento por promociones\t\t\t-900.00",
-      "\tTOTAL\t\t\t1350.50",
+    expect(tablaFactura(f, "al_final").pie).toEqual([
+      ["", "Subtotal", "3", "", "C$2,250.50"],
+      ["", "Descuento por promociones", "", "", "-C$900.00"],
+      ["", "Total", "", "", "C$1,350.50"],
     ]);
   });
-});
-
-it("montoPlano", () => {
-  expect(montoPlano(5)).toBe("0.05");
-  expect(montoPlano(123456)).toBe("1234.56");
-  expect(montoPlano(-90000)).toBe("-900.00");
 });

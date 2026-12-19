@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
+import { Logo } from "@/components/Logo";
 import { tituloPagina } from "@/components/admin/clases";
 import { exigirAdmin } from "@/lib/admin/datos";
 import { rangoFechas } from "@/lib/admin/formato";
@@ -10,7 +11,11 @@ import { TabsFeria } from "./TabsFeria";
 
 export default function LayoutFeria({ children, params }: LayoutProps<"/admin/ferias/[id]">) {
   return (
-    <main className="mx-auto max-w-[1100px] px-4 pt-5 pb-16 md:px-6 print:max-w-none print:p-0">
+    <main className="mx-auto max-w-[1100px] px-4 pt-5 pb-16 md:px-6 print:max-w-none print:px-[14mm] print:py-[12mm]">
+      {/* Al imprimir: sin el margen del navegador (así no salen el título de la pestaña ni la
+          dirección) y con el logo arriba a la izquierda. */}
+      <style>{"@media print { @page { margin: 0; } }"}</style>
+      <Logo className="hidden w-[150px] print:mb-6 print:block" />
       <Link
         href="/admin/ferias"
         className="presionable -ml-2 inline-flex h-12 print:hidden items-center gap-1 rounded-xl px-2 text-[0.9375rem] font-medium text-marca-700 hover:bg-marca-50"

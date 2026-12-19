@@ -132,8 +132,8 @@ async function Resumen({ params }: Pick<PageProps<"/admin/ferias/[id]">, "params
 
             <p className="mt-8 text-[0.9375rem] text-suave">
               El detalle por producto, con las promociones, está en{" "}
-              <Link href={`/admin/ferias/${id}/facturar`} className="font-semibold text-marca-700 underline-offset-4 hover:underline">
-                Facturar
+              <Link href={`/admin/ferias/${id}/ventas`} className="font-semibold text-marca-700 underline-offset-4 hover:underline">
+                Ventas
               </Link>
               .
             </p>

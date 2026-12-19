@@ -1,4 +1,6 @@
-// Resumen para facturar en PCGROUP. Al terminar la feria se hace UNA factura
+import { formatoCordobas } from "../dinero";
+
+// Resumen de ventas para facturar en PCGROUP. Al terminar la feria se hace UNA factura
 // con todo lo vendido: una línea por producto (y por precio, si cambió a mitad
 // de feria). Las ventas anuladas ya vienen fuera (v_facturacion_dia).
 
@@ -63,31 +65,25 @@ export function armarFactura(filas: FilaFacturaDia[], dias: ReadonlySet<string>)
 /** Las promociones, en cada línea (columna Descuento) o en una sola línea al final. */
 export type ModoDescuento = "por_linea" | "al_final";
 
-/** 1234.5 → "1234.50": sin C$ ni comas, para pegar en Excel o en PCGROUP. */
-export function montoPlano(centavos: number): string {
-  const signo = centavos < 0 ? "-" : "";
-  const abs = Math.abs(centavos);
-  return `${signo}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
-}
+/** El signo menos tipográfico no existe en las fuentes básicas del PDF. */
+const monto = (centavos: number) => formatoCordobas(centavos).replace("−", "-");
 
-/** Texto separado por tabuladores: al pegarlo en Excel cae cada dato en su celda. */
-export function textoParaCopiar(f: Factura, modo: ModoDescuento): string {
-  const filas: string[][] = [];
+/** La tabla en texto (encabezado, filas y pie), igual en pantalla y en el PDF. */
+export function tablaFactura(f: Factura, modo: ModoDescuento): { encabezado: string[]; filas: string[][]; pie: string[][] } {
   if (modo === "por_linea") {
-    filas.push(["Código", "Descripción", "Cantidad", "Precio", "Descuento", "Total"]);
-    for (const l of f.lineas) {
-      filas.push([l.codigo, l.nombre, String(l.cantidad), montoPlano(l.precioUnitario), montoPlano(l.descuento), montoPlano(l.total)]);
-    }
-    filas.push(["", "TOTAL", String(f.piezas), "", montoPlano(f.descuento), montoPlano(f.total)]);
-  } else {
-    filas.push(["Código", "Descripción", "Cantidad", "Precio", "Importe"]);
-    for (const l of f.lineas) {
-      filas.push([l.codigo, l.nombre, String(l.cantidad), montoPlano(l.precioUnitario), montoPlano(l.importe)]);
-    }
-    filas.push(["", "Subtotal", String(f.piezas), "", montoPlano(f.importe)]);
-    if (f.descuento) filas.push(["", "Descuento por promociones", "", "", montoPlano(-f.descuento)]);
-    filas.push(["", "TOTAL", "", "", montoPlano(f.total)]);
+    return {
+      encabezado: ["Código", "Descripción", "Cant.", "Precio", "Descuento", "Total"],
+      filas: f.lineas.map((l) => [l.codigo, l.nombre, String(l.cantidad), monto(l.precioUnitario), l.descuento ? monto(-l.descuento) : "—", monto(l.total)]),
+      pie: [["", "Total", String(f.piezas), "", f.descuento ? monto(-f.descuento) : "", monto(f.total)]],
+    };
   }
-  // Un tabulador o salto dentro de un nombre partiría la fila.
-  return filas.map((c) => c.map((x) => x.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+  return {
+    encabezado: ["Código", "Descripción", "Cant.", "Precio", "Importe"],
+    filas: f.lineas.map((l) => [l.codigo, l.nombre, String(l.cantidad), monto(l.precioUnitario), monto(l.importe)]),
+    pie: [
+      ["", "Subtotal", String(f.piezas), "", monto(f.importe)],
+      ...(f.descuento ? [["", "Descuento por promociones", "", "", monto(-f.descuento)]] : []),
+      ["", "Total", "", "", monto(f.total)],
+    ],
+  };
 }

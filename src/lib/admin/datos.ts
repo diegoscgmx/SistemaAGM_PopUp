@@ -623,16 +623,20 @@ export async function cargarAjustes(supabase: Cliente): Promise<{ tasaDolar: num
 // Resumen para facturar
 // ---------------------------------------------------------------------------
 export interface DatosFacturar {
+  feria: { nombre: string; lugar: string | null };
   dias: { id: string; fecha: string; estado: EstadoDia }[];
   filas: FilaFacturaDia[];
 }
 
 /** Días de la feria y lo vendido en cada uno, producto por producto. */
-export async function cargarFacturar(supabase: Cliente, feriaId: string): Promise<DatosFacturar> {
+export async function cargarFacturar(supabase: Cliente, feriaId: string): Promise<DatosFacturar | null> {
+  const feriaFila = exigir(await supabase.from("ferias").select("nombre, lugar").eq("id", feriaId).maybeSingle(), "feria");
+  if (!feriaFila) return null;
+  const feria = { nombre: feriaFila.nombre as string, lugar: (feriaFila.lugar as string | null) ?? null };
   const dias = (exigir(await supabase.from("feria_dias").select("id, fecha, estado").eq("feria_id", feriaId).order("fecha"), "días") ?? []).map(
     (d: any) => ({ id: d.id as string, fecha: d.fecha as string, estado: d.estado as EstadoDia }),
   );
-  if (!dias.length) return { dias, filas: [] };
+  if (!dias.length) return { feria, dias, filas: [] };
   const filas = exigir(
     await supabase
       .from("v_facturacion_dia")
@@ -644,6 +648,7 @@ export async function cargarFacturar(supabase: Cliente, feriaId: string): Promis
     "facturación",
   );
   return {
+    feria,
     dias,
     filas: (filas ?? []).map((f: any) => ({
       diaId: f.feria_dia_id,

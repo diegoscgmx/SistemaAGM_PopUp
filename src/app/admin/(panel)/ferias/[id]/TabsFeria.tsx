@@ -10,7 +10,7 @@ export function TabsFeria({ feriaId, productos, promos }: { feriaId: string; pro
     { href: base, texto: "Resumen" },
     { href: `${base}/catalogo`, texto: "Catálogo", cuenta: productos },
     { href: `${base}/promociones`, texto: "Promociones", cuenta: promos },
-    { href: `${base}/facturar`, texto: "Facturar" },
+    { href: `${base}/ventas`, texto: "Ventas" },
     { href: `${base}/datos`, texto: "Datos" },
   ];
   return (

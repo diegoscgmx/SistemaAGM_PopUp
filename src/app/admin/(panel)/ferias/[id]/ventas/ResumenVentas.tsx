@@ -1,26 +1,26 @@
 "use client";
-import { Check, ClipboardCopy, Printer } from "lucide-react";
+import { Check, FileDown, LoaderCircle, Printer } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { botonBorde, botonPrimario } from "@/components/admin/clases";
 import { Segmentado } from "@/components/admin/Segmentado";
 import { Aviso, ChipPromo, Vacio } from "@/components/admin/ui";
 import type { EstadoDia } from "@/lib/admin/datos";
-import { armarFactura, textoParaCopiar, type FilaFacturaDia, type ModoDescuento } from "@/lib/admin/facturar";
-import { fechaCorta, fechaLargaAdmin, plural } from "@/lib/admin/formato";
+import { armarFactura, type FilaFacturaDia, type ModoDescuento } from "@/lib/admin/facturar";
+import { fechaCorta, fechaLargaAdmin } from "@/lib/admin/formato";
 import { formatoCordobas } from "@/lib/dinero";
 
 type Dia = { id: string; fecha: string; estado: EstadoDia };
 
 /**
  * Lo vendido en la feria, listo para pasarlo a PCGROUP en UNA factura:
- * una línea por producto, sin ventas anuladas. Se copia para Excel o se imprime.
+ * una línea por producto, sin ventas anuladas. Se exporta a PDF o se imprime.
  */
-export function ResumenFacturar({ dias, filas }: { dias: Dia[]; filas: FilaFacturaDia[] }) {
+export function ResumenVentas({ feria, dias, filas }: { feria: { nombre: string; lugar: string | null }; dias: Dia[]; filas: FilaFacturaDia[] }) {
   const conVentas = new Set(filas.map((f) => f.diaId));
   const [elegidos, setElegidos] = useState<Set<string>>(() => new Set(dias.filter((d) => conVentas.has(d.id)).map((d) => d.id)));
   const [modo, setModo] = useState<ModoDescuento>("por_linea");
-  const [copiado, setCopiado] = useState(false);
+  const [exportando, setExportando] = useState(false);
 
   const factura = armarFactura(filas, elegidos);
   const abiertos = dias.filter((d) => elegidos.has(d.id) && d.estado === "abierto");
@@ -29,7 +29,7 @@ export function ResumenFacturar({ dias, filas }: { dias: Dia[]; filas: FilaFactu
   const alFinal = modoEfectivo === "al_final";
 
   if (conVentas.size === 0) {
-    return <Vacio titulo="Todavía no hay ventas en esta feria">Cuando se registren ventas, aquí aparece el resumen para facturar.</Vacio>;
+    return <Vacio titulo="Todavía no hay ventas en esta feria">Cuando se registren ventas, aquí aparece el resumen de ventas.</Vacio>;
   }
 
   const alternar = (id: string) =>
@@ -40,25 +40,28 @@ export function ResumenFacturar({ dias, filas }: { dias: Dia[]; filas: FilaFactu
       return sig;
     });
 
-  const copiar = async () => {
-    const texto = textoParaCopiar(factura, modoEfectivo);
-    const ok = await copiarAlPortapapeles(texto);
-    if (!ok) return toast.error("No se pudo copiar. Selecciona la tabla y cópiala a mano.");
-    setCopiado(true);
-    toast.success("Copiado. Pégalo en Excel o en PCGROUP.");
-    setTimeout(() => setCopiado(false), 2000);
-  };
-
   const elegidosOrdenados = dias.filter((d) => elegidos.has(d.id));
+  const textoDias =
+    elegidosOrdenados.length === dias.filter((d) => conVentas.has(d.id)).length
+      ? "Todos los días con ventas"
+      : elegidosOrdenados.map((d) => fechaLargaAdmin(d.fecha)).join(" · ");
+
+  const exportar = async () => {
+    setExportando(true);
+    try {
+      const { exportarPdfVentas } = await import("@/lib/admin/pdfVentas");
+      await exportarPdfVentas({ factura, modo: modoEfectivo, feria, dias: textoDias });
+    } catch {
+      toast.error("No se pudo crear el PDF. Intenta otra vez.");
+    } finally {
+      setExportando(false);
+    }
+  };
 
   return (
     <div>
       <div className="print:hidden">
-        <p className="max-w-2xl text-[0.9375rem] leading-relaxed text-suave">
-          Todo lo vendido junto, una línea por producto y sin las ventas anuladas. Así se pasa a PCGROUP en una sola factura.
-        </p>
-
-        <fieldset className="mt-5">
+        <fieldset>
           <legend className="etiqueta text-suave">Días</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {dias.map((d) => {
@@ -111,9 +114,9 @@ export function ResumenFacturar({ dias, filas }: { dias: Dia[]; filas: FilaFactu
         )}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <button type="button" className={botonPrimario} onClick={copiar} disabled={factura.lineas.length === 0}>
-            {copiado ? <Check className="size-5" aria-hidden /> : <ClipboardCopy className="size-5" aria-hidden />}
-            {copiado ? "Copiado" : "Copiar para Excel"}
+          <button type="button" className={botonPrimario} onClick={exportar} disabled={exportando || factura.lineas.length === 0}>
+            {exportando ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <FileDown className="size-5" aria-hidden />}
+            Exportar PDF
           </button>
           <button type="button" className={`${botonBorde} h-14 px-5`} onClick={() => window.print()} disabled={factura.lineas.length === 0}>
             <Printer className="size-5" aria-hidden />
@@ -123,10 +126,7 @@ export function ResumenFacturar({ dias, filas }: { dias: Dia[]; filas: FilaFactu
       </div>
 
       {/* Al imprimir solo sale esto: qué días cubre y la tabla. */}
-      <p className="hidden text-[0.9375rem] print:block">
-        Resumen para facturar ·{" "}
-        {elegidosOrdenados.length === dias.length ? "todos los días" : elegidosOrdenados.map((d) => fechaLargaAdmin(d.fecha)).join(", ")}
-      </p>
+      <p className="hidden text-[0.9375rem] print:block">Ventas · {textoDias}</p>
 
       {factura.lineas.length === 0 ? (
         <div className="mt-6">
@@ -196,7 +196,7 @@ export function ResumenFacturar({ dias, filas }: { dias: Dia[]; filas: FilaFactu
               )}
               <tr className="bg-panel print:bg-transparent">
                 <td />
-                <th scope="row" className="px-4 py-3 text-[1rem] font-semibold text-texto">Total a facturar</th>
+                <th scope="row" className="px-4 py-3 text-[1rem] font-semibold text-texto">Total</th>
                 <td className="numeros px-4 py-3 text-right font-semibold">{alFinal ? "" : factura.piezas}</td>
                 <td />
                 {!alFinal && (
@@ -210,37 +210,6 @@ export function ResumenFacturar({ dias, filas }: { dias: Dia[]; filas: FilaFactu
           </table>
         </div>
       )}
-      <p className="mt-3 text-[0.8125rem] text-suave print:hidden">
-        {plural(factura.lineas.length, "línea", "líneas")} · {plural(factura.piezas, "pieza", "piezas")}
-        {factura.lineas.some((l, i, a) => i > 0 && a[i - 1].codigo === l.codigo) && " · un producto aparece dos veces porque cambió de precio durante la feria"}
-      </p>
     </div>
   );
-}
-
-/** Copia con la API moderna y, si no está (http en la red local), con el método viejo. */
-async function copiarAlPortapapeles(texto: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(texto);
-      return true;
-    }
-  } catch {
-    // sigue con el método viejo
-  }
-  const area = document.createElement("textarea");
-  area.value = texto;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  area.select();
-  let ok = false;
-  try {
-    ok = document.execCommand("copy");
-  } catch {
-    ok = false;
-  }
-  area.remove();
-  return ok;
 }
