@@ -181,7 +181,7 @@ pendiente --abrir_dia--> abierto --cerrar_dia--> cerrado
                             +------reabrir_dia------+  (con motivo, auditado)
 ```
 
-Al cerrar se guardan: efectivo esperado (foto), efectivo contado y la diferencia, calculada por la BD. Los dólares se cuentan aparte: dólares esperados (foto), contados y su diferencia (`cerrar_dia(dia, efectivo_contado, notas, dolares_contados)`).
+Al cerrar se guardan: efectivo esperado (foto), efectivo contado y la diferencia, calculada por la BD. Los dólares se cuentan aparte: dólares esperados (foto), contados y su diferencia (`cerrar_dia(dia, efectivo_contado, notas, dolares_contados)`). Si los córdobas o los dólares no cuadran, `cerrar_dia` exige un motivo en `notas` (al menos 5 caracteres; migración `20261219000000_motivo_cierre`).
 
 ### 4.3 Catálogo
 
@@ -348,6 +348,6 @@ PGHOST=localhost PGPORT=5432 supabase/tests/run.sh
 # TODAS LAS PRUEBAS OK
 ```
 
-Las migraciones posteriores tienen su propio archivo de escenarios, que se corre sobre una BD con el stub y **todas** las migraciones: `02_endurecimiento.sql` y `03_panel_admin.sql` (`guardar_promocion`). En Windows, con `PGCLIENTENCODING=UTF8` para que los acentos de los mensajes coincidan.
+Las migraciones posteriores tienen su propio archivo de escenarios, que se corre sobre una BD con el stub y **todas** las migraciones: `02_endurecimiento.sql`, `03_panel_admin.sql` (`guardar_promocion`) y `04_motivo_cierre.sql` (motivo obligatorio al cerrar sin cuadrar). En Windows, con `PGCLIENTENCODING=UTF8` para que los acentos de los mensajes coincidan.
 
 Con la CLI de Supabase (`supabase start` + `supabase db reset`) la migración se aplica sobre el Supabase real local; ahí no hace falta el archivo `00_stub_supabase.sql`.

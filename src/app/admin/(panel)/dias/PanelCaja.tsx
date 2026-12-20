@@ -1,7 +1,7 @@
 "use client";
-import { ArrowRight, History, LoaderCircle, LockKeyhole, RotateCcw } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleCheck, CirclePlus, History, LoaderCircle, LockKeyhole, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { areaTexto, botonBorde, botonCaja, botonConfirmar, botonTexto } from "@/components/admin/clases";
 import { CampoMonto } from "@/components/admin/CampoMonto";
@@ -13,6 +13,7 @@ import { aCentavos, aTextoEditable, formatoCordobas, formatoDolares } from "@/li
 import { abrirDia, cerrarDia, reabrirDia } from "../acciones/caja";
 
 const FONDO_POR_DEFECTO = 350000;
+const MINIMO_MOTIVO = 5;
 
 export function PanelCaja({ detalle, hoy }: { detalle: DetalleDia; hoy: string }) {
   const { dia } = detalle;
@@ -109,7 +110,7 @@ function AbrirCaja({ detalle, hoy }: { detalle: DetalleDia; hoy: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Abierta: lo esperado y el conteo con la losa del cuadre
+// Abierta: lo esperado y el conteo con el cuadre de las dos monedas
 // ---------------------------------------------------------------------------
 function CerrarCaja({ detalle }: { detalle: DetalleDia }) {
   const { dia } = detalle;
@@ -123,6 +124,7 @@ function CerrarCaja({ detalle }: { detalle: DetalleDia }) {
   const [confirmar, setConfirmar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviando, iniciar] = useTransition();
+  const campoNotas = useRef<HTMLTextAreaElement>(null);
 
   const contadoC = cordobas.trim() === "" ? null : aCentavos(cordobas);
   const contadoD = dolares.trim() === "" ? (r.dolaresRecibidos === 0 ? 0 : null) : aCentavos(dolares);
@@ -130,9 +132,17 @@ function CerrarCaja({ detalle }: { detalle: DetalleDia }) {
   const difC = contadoC === null ? null : contadoC - r.efectivoEsperado;
   const difD = contadoD === null ? null : contadoD - r.dolaresRecibidos;
   const hayDiferencia = (difC ?? 0) !== 0 || (difD ?? 0) !== 0;
+  // Si no cuadra, el motivo es obligatorio (la base también lo exige al cerrar).
+  const faltaMotivo = hayDiferencia && notas.trim().length < MINIMO_MOTIVO;
 
   const cerrar = () => {
     if (contadoC === null || contadoD === null) return setError("Escribe lo que contaste en córdobas y en dólares.");
+    if (faltaMotivo) {
+      setConfirmar(false);
+      setError("La caja no cuadra: escribe por qué antes de cerrarla.");
+      campoNotas.current?.focus();
+      return;
+    }
     if (!confirmar) return setConfirmar(true);
     setError(null);
     iniciar(async () => {
@@ -143,8 +153,12 @@ function CerrarCaja({ detalle }: { detalle: DetalleDia }) {
         return;
       }
       // El cuadre final lo calcula la base al cerrar: si entró una venta mientras contabas, aquí se ve.
-      const d = res.datos.diferencia;
-      toast.success(d === 0 ? "Caja cerrada. Cuadró." : `Caja cerrada. ${d < 0 ? "Faltaron" : "Sobraron"} ${formatoCordobas(Math.abs(d))}.`);
+      const { diferencia: c, diferenciaDolares: d } = res.datos;
+      const partes = [
+        c !== 0 && `${c < 0 ? "faltaron" : "sobraron"} ${formatoCordobas(Math.abs(c))}`,
+        d !== 0 && `${d < 0 ? "faltaron" : "sobraron"} ${formatoDolares(Math.abs(d))}`,
+      ].filter(Boolean);
+      toast.success(partes.length ? `Caja cerrada: ${partes.join(" y ")}.` : "Caja cerrada. Cuadró.");
     });
   };
 
@@ -210,19 +224,29 @@ function CerrarCaja({ detalle }: { detalle: DetalleDia }) {
             />
           </div>
 
-          <LosaCuadre diferencia={difC} />
-          {r.dolaresRecibidos > 0 || (contadoD ?? 0) > 0 ? <LineaCuadreDolares diferencia={difD} /> : null}
+          <CuadreMonedas cordobas={difC} dolares={difD} />
 
           <div className="space-y-2">
             <EtiquetaCampo htmlFor="notas">{hayDiferencia ? "¿Por qué no cuadra?" : "Notas (opcional)"}</EtiquetaCampo>
             <textarea
+              ref={campoNotas}
               id="notas"
               className={areaTexto}
               value={notas}
               maxLength={500}
-              onChange={(e) => setNotas(e.target.value)}
+              aria-invalid={faltaMotivo && error !== null}
+              aria-describedby={hayDiferencia ? "notas-ayuda" : undefined}
+              onChange={(e) => {
+                setNotas(e.target.value);
+                if (error) setError(null);
+              }}
               placeholder={hayDiferencia ? "Por ejemplo: se dio cambio de más en la venta 14" : ""}
             />
+            {hayDiferencia && (
+              <p id="notas-ayuda" className="text-[0.8125rem] text-suave">
+                Obligatorio cuando la caja no cuadra. Queda guardado con el cierre.
+              </p>
+            )}
           </div>
 
           <Aviso>{error}</Aviso>
@@ -262,48 +286,60 @@ function Renglon({ nombre, valor, fuerte = false }: { nombre: string; valor: str
 }
 
 /**
- * La losa del cuadre: el eco de la losa del cambio en la caja. Es el número
- * más grande del panel. Turquesa si cuadra, rojo si falta, blanco si sobra;
- * el texto siempre dice cuál (no solo el color).
+ * El cuadre de la caja: córdobas y dólares lado a lado, con el mismo tamaño,
+ * porque las dos monedas pesan igual al cerrar. Turquesa claro si cuadra,
+ * rojo si falta, blanco si sobra; la palabra siempre lo dice (no solo el color).
  */
-function LosaCuadre({ diferencia, final = false }: { diferencia: number | null; final?: boolean }) {
+function CuadreMonedas({ cordobas, dolares, final = false }: { cordobas: number | null; dolares: number | null; final?: boolean }) {
+  return (
+    <div className="@container">
+      <div className="grid gap-2 @[20rem]:grid-cols-2" aria-live="polite">
+        <EstadoMoneda moneda="córdobas" diferencia={cordobas} formato={formatoCordobas} final={final} />
+        <EstadoMoneda moneda="dólares" diferencia={dolares} formato={formatoDolares} final={final} />
+      </div>
+    </div>
+  );
+}
+
+function EstadoMoneda({
+  moneda,
+  diferencia,
+  formato,
+  final,
+}: {
+  moneda: string;
+  diferencia: number | null;
+  formato: (centavos: number) => string;
+  final: boolean;
+}) {
+  const Moneda = moneda.charAt(0).toUpperCase() + moneda.slice(1);
   if (diferencia === null) {
     return (
-      <div className="rounded-3xl border border-dashed border-marca-200 px-5 py-5 text-[0.9375rem] text-suave">
-        Escribe los córdobas contados para ver si cuadra.
+      <div className="flex min-h-[6.5rem] flex-col justify-between rounded-2xl border border-dashed border-marca-200 px-4 py-3.5">
+        <p className="text-[0.875rem] font-semibold text-suave">{Moneda}</p>
+        <p className="text-[0.9375rem] leading-snug text-suave">{final ? "No se registró el conteo." : "Escribe lo contado para ver si cuadra."}</p>
       </div>
     );
   }
   const cuadra = diferencia === 0;
   const falta = diferencia < 0;
-  const clase = cuadra ? "bg-marca text-tinta" : falta ? "bg-error-fondo text-error" : "border border-linea bg-white text-marca-800";
-  const texto = cuadra ? (final ? "Cuadró" : "Cuadra") : falta ? (final ? "Faltaron" : "Faltan") : final ? "Sobraron" : "Sobran";
+  const estado = cuadra ? (final ? "Cuadró" : "Cuadra") : falta ? (final ? "Faltaron" : "Faltan") : final ? "Sobraron" : "Sobran";
+  const Icono = cuadra ? CircleCheck : falta ? CircleAlert : CirclePlus;
+  const clase = cuadra
+    ? "border-marca-200 bg-marca-50 text-marca-800"
+    : falta
+      ? "border-error/25 bg-error-fondo text-error"
+      : "border-linea bg-white text-marca-800";
   return (
-    <div className={`rounded-3xl px-5 py-5 ${clase}`} aria-live="polite">
-      <p className="text-[0.9375rem] font-semibold">{cuadra ? "Córdobas" : `${texto} en córdobas`}</p>
-      <p className="numeros mt-1 text-[2.5rem] leading-none font-semibold tracking-[-0.02em]">
-        {cuadra ? texto : formatoCordobas(Math.abs(diferencia))}
+    <div className={`@container flex min-h-[6.5rem] flex-col justify-between gap-2 rounded-2xl border px-4 py-3.5 ${clase}`}>
+      <p className="flex items-center gap-1.5 text-[0.875rem] font-semibold">
+        <Icono className="size-[18px] shrink-0" aria-hidden />
+        {cuadra ? Moneda : `${estado} en ${moneda}`}
       </p>
+      {/* El monto se achica con la ficha para que quepan cifras de seis dígitos. */}
+      <p className="numeros text-[clamp(1.125rem,13cqi,1.625rem)] leading-none font-semibold tracking-[-0.01em] whitespace-nowrap">{cuadra ? estado : formato(Math.abs(diferencia))}</p>
     </div>
   );
-}
-
-function LineaCuadreDolares({ diferencia, final = false }: { diferencia: number | null; final?: boolean }) {
-  let texto = "Escribe los dólares contados.";
-  let clase = "text-suave";
-  if (diferencia !== null) {
-    if (diferencia === 0) {
-      texto = final ? "Los dólares cuadraron." : "Los dólares cuadran.";
-      clase = "text-marca-800";
-    } else if (diferencia < 0) {
-      texto = `${final ? "Faltaron" : "Faltan"} ${formatoDolares(-diferencia)} en dólares.`;
-      clase = "text-error";
-    } else {
-      texto = `${final ? "Sobraron" : "Sobran"} ${formatoDolares(diferencia)} en dólares.`;
-      clase = "text-marca-800";
-    }
-  }
-  return <p className={`numeros rounded-2xl border border-linea bg-white px-4 py-3 text-[0.9375rem] font-semibold ${clase}`}>{texto}</p>;
 }
 
 // ---------------------------------------------------------------------------
@@ -333,7 +369,7 @@ function CajaCerrada({ detalle }: { detalle: DetalleDia }) {
         {dia.cerradoPor ? ` · la cerró ${dia.cerradoPor}` : ""}. Ya no se puede vender este día.
       </Encabezado>
 
-      <LosaCuadre diferencia={dia.diferencia} final />
+      <CuadreMonedas cordobas={dia.diferencia} dolares={dia.diferenciaDolares} final />
       <div className="rounded-2xl border border-linea bg-white px-4 py-3">
         <dl className="space-y-1.5 text-[0.9375rem]">
           <Renglon nombre="Córdobas esperados" valor={formatoCordobas(dia.efectivoEsperado ?? 0)} />
@@ -344,9 +380,6 @@ function CajaCerrada({ detalle }: { detalle: DetalleDia }) {
           <Renglon nombre="Dólares contados" valor={formatoDolares(dia.dolaresContados ?? 0)} />
         </dl>
       </div>
-      {(dia.dolaresEsperados ?? 0) > 0 || (dia.dolaresContados ?? 0) > 0 ? (
-        <LineaCuadreDolares diferencia={dia.diferenciaDolares} final />
-      ) : null}
       {dia.notasCierre && (
         <div>
           <p className="text-[0.8125rem] font-medium text-suave">Notas del cierre</p>
