@@ -9,7 +9,8 @@ const codigo = z
   .transform((c) => c.trim().toUpperCase())
   .pipe(z.string().regex(/^\S{1,40}$/, "El código va sin espacios y con hasta 40 caracteres."));
 const nombre = z.string().trim().min(2, "El nombre debe tener al menos 2 caracteres.").max(160, "El nombre admite hasta 160 caracteres.");
-const precio = z.number().int().positive("El precio debe ser mayor que cero.").max(99_999_999_99);
+// 0 = regalía: se registra como venta con su código y nombre, sin cobrar.
+const precio = z.number().int().nonnegative("El precio no puede ser negativo.").max(99_999_999_99);
 
 const producto = z.object({ codigo, nombre, precio });
 export type ProductoEntrada = z.input<typeof producto>;

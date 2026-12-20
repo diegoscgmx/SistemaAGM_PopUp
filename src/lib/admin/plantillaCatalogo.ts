@@ -30,7 +30,7 @@ export function hojasPlantilla() {
     [{ value: "Columna", fontWeight: "bold" as const }, { value: "Qué poner", fontWeight: "bold" as const }, { value: "Ejemplo", fontWeight: "bold" as const }],
     [{ value: "Código", ...ejemplo }, { value: "El código del producto, igual que en PCGROUP. Sin espacios.", ...ejemplo, wrap: true }, { value: "01-0078", ...ejemplo }],
     [{ value: "Nombre" }, { value: "Cómo se llama el producto. Es lo que ve el vendedor en la caja.", wrap: true }, { value: "Pulsera permanente oro 18k" }],
-    [{ value: "Precio", ...ejemplo }, { value: "Precio de venta en córdobas, solo el número.", ...ejemplo, wrap: true }, { value: "950.00", ...ejemplo }],
+    [{ value: "Precio", ...ejemplo }, { value: "Precio de venta en córdobas, solo el número. Para una regalía, escribe 0.", ...ejemplo, wrap: true }, { value: "950.00", ...ejemplo }],
     [null],
     [{ value: "Si un código ya está en la feria, se actualizan su nombre y su precio. Antes de guardar, el sistema muestra lo que va a importar y marca en rojo las filas con errores.", wrap: true, columnSpan: 3, height: 34 }],
   ];

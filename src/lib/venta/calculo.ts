@@ -118,7 +118,8 @@ export function calcularVenta(
       return {
         producto,
         cantidad: l.cantidad,
-        promo: promocionDe(producto.id, diaId, promociones),
+        // Las regalías (precio 0) no entran en promociones: no cuentan para un NxM.
+        promo: producto.precioCentavos > 0 ? promocionDe(producto.id, diaId, promociones) : null,
         descuento: 0,
       };
     });

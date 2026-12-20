@@ -39,9 +39,9 @@ function texto(c: Celda): string {
   return String(c).trim();
 }
 
-/** 950 → 95000; "1,250.50" → 125050; nada válido → null. */
+/** 950 → 95000; "1,250.50" → 125050; 0 → 0 (regalía); nada válido → null. */
 function precioDe(c: Celda): number | null {
-  if (typeof c === "number") return Number.isFinite(c) && c > 0 ? Math.round(c * 100) : null;
+  if (typeof c === "number") return Number.isFinite(c) && c >= 0 ? Math.round(c * 100) : null;
   if (typeof c === "string" && c.trim()) return aCentavos(c.replace(/^c\$\s*/i, "").trim());
   return null;
 }
@@ -68,7 +68,7 @@ export function leerFilasCatalogo(hoja: Celda[][]): FilaCatalogo[] {
     else if (codigo.length > 40) error = "Código demasiado largo";
     else if (nombre.length < 2) error = "Falta el nombre";
     else if (nombre.length > 160) error = "Nombre demasiado largo";
-    else if (!precio) error = "Precio no válido";
+    else if (precio === null) error = "Precio no válido (para una regalía, escribe 0)";
     filas.push({ linea: i + 1, codigo, nombre, precio, error });
   }
 

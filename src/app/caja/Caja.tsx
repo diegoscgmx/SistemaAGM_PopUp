@@ -86,8 +86,10 @@ export function Caja({ demo = false, sesion, dia, catalogo, promociones, tasaDol
   };
 
   async function registrar() {
-    const { pagos } = repartirPagos(venta.totalCentavos, activo.pagos, tasaDolar);
-    const estado = evaluarPagos(venta.totalCentavos, pagos);
+    // Solo regalías (total C$0): se registra sin pagos.
+    const soloRegalias = venta.totalCentavos === 0 && venta.lineas.length > 0;
+    const { pagos } = soloRegalias ? { pagos: [] } : repartirPagos(venta.totalCentavos, activo.pagos, tasaDolar);
+    const estado = soloRegalias ? { listo: true, cambioCentavos: 0 } : evaluarPagos(venta.totalCentavos, pagos);
     if (!estado.listo || enviando) return;
     setEnviando(true);
     setErrorCobro(null);
@@ -315,7 +317,8 @@ export function Caja({ demo = false, sesion, dia, catalogo, promociones, tasaDol
                   venta={venta}
                   onCantidad={(productoId, cantidad) => despachar({ tipo: "cantidad", productoId, cantidad })}
                   onVaciar={() => despachar({ tipo: "vaciar" })}
-                  onCobrar={() => cambiarModo("cobro")}
+                  onCobrar={() => (venta.totalCentavos === 0 ? registrar() : cambiarModo("cobro"))}
+                  enviando={enviando}
                 />
               </motion.div>
             )}
@@ -332,9 +335,11 @@ function VentaLista({ venta, onSiguiente }: { venta: VentaRegistrada; onSiguient
       <div className="flex-1">
         <CircleCheck className="size-10 text-marca-700" strokeWidth={1.75} aria-hidden />
         <p className="mt-4 text-[1.375rem] font-semibold text-texto">Venta #{venta.numero} registrada</p>
-        <p className="numeros mt-1 text-[1rem] text-suave">Total cobrado {formatoCordobas(venta.totalCentavos)}</p>
+        <p className="numeros mt-1 text-[1rem] text-suave">
+          {venta.totalCentavos === 0 ? "Regalía: no hay nada que cobrar." : `Total cobrado ${formatoCordobas(venta.totalCentavos)}`}
+        </p>
 
-        {venta.cambioCentavos > 0 ? (
+        {venta.totalCentavos === 0 ? null : venta.cambioCentavos > 0 ? (
           <div className="aparecer-cambio mt-8 rounded-3xl bg-marca px-6 py-6 text-tinta">
             <p className="text-[1rem] font-semibold">Entrega de cambio</p>
             <p className="numeros mt-2 text-[3.5rem] leading-none font-semibold tracking-[-0.02em]">

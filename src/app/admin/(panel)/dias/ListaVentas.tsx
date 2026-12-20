@@ -130,7 +130,8 @@ function FilaVenta({ venta: v, abierta, onAlternar, puedeAnular }: { venta: Vent
             <span className="numeros whitespace-nowrap">{piezas === 1 ? "1 pieza" : `${piezas} piezas`}</span>
           </span>
         </span>
-        <span className="hidden shrink-0 items-center gap-1.5 text-marca-700 sm:flex" aria-label={metodos.map((m) => NOMBRES[m]).join(" y ")}>
+        <span className="hidden shrink-0 items-center gap-1.5 text-marca-700 sm:flex" aria-label={metodos.length ? metodos.map((m) => NOMBRES[m]).join(" y ") : "Regalía"}>
+          {metodos.length === 0 && <span className="rounded-full bg-marca-50 px-2 py-0.5 text-[0.75rem] font-semibold text-marca-800">Regalía</span>}
           {metodos.map((m) => {
             const I = ICONOS[m];
             return <I key={m} className="size-[18px]" aria-hidden />;
@@ -188,11 +189,15 @@ function DetalleVenta({ venta: v, puedeAnular }: { venta: Venta; puedeAnular: bo
       </div>
       <div>
         <p className="text-[0.8125rem] font-medium text-suave">Pagos</p>
-        <ul className="mt-2 space-y-2.5">
-          {v.pagos.map((p, i) => (
-            <Pago key={i} pago={p} />
-          ))}
-        </ul>
+        {v.pagos.length === 0 ? (
+          <p className="mt-2 text-[0.9375rem] text-texto">Regalía: no se cobró nada.</p>
+        ) : (
+          <ul className="mt-2 space-y-2.5">
+            {v.pagos.map((p, i) => (
+              <Pago key={i} pago={p} />
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="md:col-span-2">

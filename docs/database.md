@@ -183,6 +183,8 @@ pendiente --abrir_dia--> abierto --cerrar_dia--> cerrado
 
 Al cerrar se guardan: efectivo esperado (foto), efectivo contado y la diferencia, calculada por la BD. Los dólares se cuentan aparte: dólares esperados (foto), contados y su diferencia (`cerrar_dia(dia, efectivo_contado, notas, dolares_contados)`). Si los córdobas o los dólares no cuadran, `cerrar_dia` exige un motivo en `notas` (al menos 5 caracteres; migración `20261219000000_motivo_cierre`).
 
+**Regalías** (migración `20261220000000_regalias`): un producto del catálogo puede tener precio 0. Se vende como cualquier otro, con su código y nombre, para que salga en la lista que se factura en PCGROUP. Una venta de solo regalías tiene total 0 y va sin pagos; si lleva algo con precio, `registrar_venta` sigue exigiendo pagos y las promociones no pueden dejarla en 0. Las regalías no entran en ninguna promoción (no cuentan para un NxM).
+
 ### 4.3 Catálogo
 
 - **`productos`**: maestro. `codigo` único, en mayúsculas y sin espacios (ej. `01-0078`).
@@ -348,6 +350,6 @@ PGHOST=localhost PGPORT=5432 supabase/tests/run.sh
 # TODAS LAS PRUEBAS OK
 ```
 
-Las migraciones posteriores tienen su propio archivo de escenarios, que se corre sobre una BD con el stub y **todas** las migraciones: `02_endurecimiento.sql`, `03_panel_admin.sql` (`guardar_promocion`) y `04_motivo_cierre.sql` (motivo obligatorio al cerrar sin cuadrar). En Windows, con `PGCLIENTENCODING=UTF8` para que los acentos de los mensajes coincidan.
+Las migraciones posteriores tienen su propio archivo de escenarios, que se corre sobre una BD con el stub y **todas** las migraciones: `02_endurecimiento.sql`, `03_panel_admin.sql` (`guardar_promocion`) `04_motivo_cierre.sql` (motivo obligatorio al cerrar sin cuadrar) y `05_regalias.sql` (productos y ventas a precio 0). En Windows, con `PGCLIENTENCODING=UTF8` para que los acentos de los mensajes coincidan.
 
 Con la CLI de Supabase (`supabase start` + `supabase db reset`) la migración se aplica sobre el Supabase real local; ahí no hace falta el archivo `00_stub_supabase.sql`.

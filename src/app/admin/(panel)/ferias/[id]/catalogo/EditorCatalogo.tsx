@@ -117,7 +117,9 @@ function Fila({ producto: p, onEditar }: { producto: ProductoFeria; onEditar: ()
         <p className="text-[0.8125rem] font-semibold tracking-[0.04em] text-marca-700">{p.codigo}</p>
         <p className={`truncate text-[0.9375rem] font-medium ${p.activo ? "text-texto" : "text-suave"}`}>{p.nombre}</p>
       </div>
-      <p className="numeros w-28 shrink-0 text-right text-[1.0625rem] font-semibold text-texto">{formatoCordobas(p.precio)}</p>
+      <p className="numeros w-28 shrink-0 text-right text-[1.0625rem] font-semibold text-texto">
+        {p.precio === 0 ? <span className="rounded-full bg-marca-50 px-2.5 py-1 text-[0.8125rem] text-marca-800">Regalía</span> : formatoCordobas(p.precio)}
+      </p>
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <button
           type="button"
@@ -183,7 +185,7 @@ function EditarFila({ producto: p, onListo }: { producto: ProductoFeria; onListo
   const centavos = aCentavos(precio);
 
   const guardar = () => {
-    if (!centavos) return setError("Escribe un precio mayor que cero.");
+    if (centavos === null) return setError("Escribe el precio. Para una regalía, escribe 0.");
     iniciar(async () => {
       const r = await editarProducto(p.id, { nombre, precio: centavos });
       if (!r.ok) return setError(r.mensaje);
@@ -209,7 +211,7 @@ function EditarFila({ producto: p, onListo }: { producto: ProductoFeria; onListo
           </div>
           <div className="space-y-1.5">
             <EtiquetaCampo htmlFor={`precio-${p.id}`}>Precio</EtiquetaCampo>
-            <CampoMonto id={`precio-${p.id}`} value={precio} onChange={(e) => setPrecio(e.target.value)} aria-invalid={!centavos} />
+            <CampoMonto id={`precio-${p.id}`} value={precio} onChange={(e) => setPrecio(e.target.value)} aria-invalid={centavos === null} />
           </div>
         </div>
         <p className="text-[0.8125rem] text-suave">El nombre cambia en todas las ferias que usan este código; el precio, solo en esta. Las ventas ya hechas no cambian.</p>
@@ -238,7 +240,7 @@ function AgregarProducto({ feriaId, onListo }: { feriaId: string; onListo: () =>
 
   const agregar = (otro: boolean) => {
     if (!codigo.trim() || !nombre.trim()) return setError("Escribe el código y el nombre.");
-    if (!centavos) return setError("Escribe un precio mayor que cero.");
+    if (centavos === null) return setError("Escribe el precio. Para una regalía, escribe 0.");
     setError(null);
     iniciar(async () => {
       const r = await agregarProducto(feriaId, { codigo, nombre, precio: centavos });
@@ -284,7 +286,10 @@ function AgregarProducto({ feriaId, onListo }: { feriaId: string; onListo: () =>
           <CampoMonto id="nuevo-precio" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="950" />
         </div>
       </div>
-      <p className="text-[0.8125rem] text-suave">Si el código ya existe en otra feria, se usa el mismo producto con este nombre.</p>
+      <p className="text-[0.8125rem] text-suave">
+        Si el código ya existe en otra feria, se usa el mismo producto con este nombre. Para una regalía, pon precio 0: se registra en la caja sin
+        cobrar.
+      </p>
       <Aviso>{error}</Aviso>
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={enviando} className={botonPrimario}>
@@ -438,7 +443,9 @@ function ImportarExcel({ feriaId, productos, onListo }: { feriaId: string; produ
                       yaEstan.has(f.codigo) && <span className="block text-[0.8125rem] text-suave">Ya está: se actualiza</span>
                     )}
                   </td>
-                  <td className="numeros px-3 py-2 text-right align-top whitespace-nowrap">{f.precio ? formatoCordobas(f.precio) : "—"}</td>
+                  <td className="numeros px-3 py-2 text-right align-top whitespace-nowrap">
+                    {f.precio === null ? "—" : f.precio === 0 ? "Regalía" : formatoCordobas(f.precio)}
+                  </td>
                 </tr>
               ))}
             </tbody>

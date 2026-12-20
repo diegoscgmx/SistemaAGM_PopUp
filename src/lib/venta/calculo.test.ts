@@ -75,6 +75,25 @@ describe("calcularVenta", () => {
   });
 });
 
+describe("regalías (precio 0)", () => {
+  const regalia: ProductoCatalogo = { id: "e-regalia", codigo: "REG-01", nombre: "Bolsita de regalo", precioCentavos: 0 };
+  const conRegalia = new Map([...catalogo, [regalia.id, regalia]]);
+  const todo2x1: Promocion = { ...dosPorUno, id: "p3", alcance: "todo_catalogo", productos: [] };
+
+  it("una venta de solo regalías da total 0", () => {
+    const v = calcularVenta([{ productoId: regalia.id, cantidad: 2 }], conRegalia, [todo2x1], DIA);
+    expect(v.totalCentavos).toBe(0);
+    expect(v.lineas[0].promocion).toBeNull();
+  });
+
+  it("no cuentan para un 2x1 de todo el catálogo", () => {
+    const v = calcularVenta([{ productoId: oro.id, cantidad: 1 }, { productoId: regalia.id, cantidad: 1 }], conRegalia, [todo2x1], DIA);
+    expect(v.totalCentavos).toBe(90000);
+    expect(v.descuentoCentavos).toBe(0);
+    expect(v.avisos).toHaveLength(1); // falta 1 de oro u otro con precio para el 2x1
+  });
+});
+
 describe("evaluarPagos", () => {
   it("mitad y mitad: tarjeta + efectivo con cambio", () => {
     const e = evaluarPagos(90000, [

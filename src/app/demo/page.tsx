@@ -26,6 +26,7 @@ export default function PaginaDemo() {
     p("d10", "04-0015", "Anillo de tres aros", 380),
     p("d11", "05-0007", "Brazalete rígido martillado", 990),
     p("d12", "06-0003", "Piercing hélix aro", 250),
+    p("d13", "09-0001", "Bolsita de regalo", 0),
   ];
   const promociones: Promocion[] = [
     {

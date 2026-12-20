@@ -116,7 +116,7 @@ export function Catalogo({ catalogo, promoDe, enCarrito, avisos, onAgregar }: Pr
                   <button
                     type="button"
                     onClick={() => agregar(p.id)}
-                    aria-label={`Agregar ${p.nombre}, ${formatoCordobas(p.precioCentavos)}${cantidad ? `. En el ticket: ${cantidad}` : ""}`}
+                    aria-label={`Agregar ${p.nombre}, ${p.precioCentavos === 0 ? "regalía" : formatoCordobas(p.precioCentavos)}${cantidad ? `. En el ticket: ${cantidad}` : ""}`}
                     className={`presionable relative flex h-full min-h-[128px] w-full flex-col rounded-2xl border p-4 text-left ${
                       cantidad
                         ? "border-marca bg-marca-50 ring-1 ring-marca"
@@ -140,9 +140,13 @@ export function Catalogo({ catalogo, promoDe, enCarrito, avisos, onAgregar }: Pr
                       {p.nombre}
                     </span>
                     <span className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5 pt-3">
-                      <span className="numeros text-[1.0625rem] font-semibold text-texto">
-                        {formatoCordobas(p.precioCentavos, { corto: true })}
-                      </span>
+                      {p.precioCentavos === 0 ? (
+                        <span className="rounded-full bg-marca-50 px-2.5 py-0.5 text-[0.8125rem] font-semibold text-marca-800">Regalía</span>
+                      ) : (
+                        <span className="numeros text-[1.0625rem] font-semibold text-texto">
+                          {formatoCordobas(p.precioCentavos, { corto: true })}
+                        </span>
+                      )}
                       {promo && (
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[0.75rem] font-semibold ${

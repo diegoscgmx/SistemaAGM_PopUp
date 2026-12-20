@@ -9,10 +9,12 @@ interface Props {
   venta: VentaCalculada;
   onCantidad: (productoId: string, cantidad: number) => void;
   onVaciar: () => void;
+  /** Con total C$0 (solo regalías) se registra directo, sin pantalla de cobro. */
   onCobrar: () => void;
+  enviando?: boolean;
 }
 
-export function Ticket({ venta, onCantidad, onVaciar, onCobrar }: Props) {
+export function Ticket({ venta, onCantidad, onVaciar, onCobrar, enviando = false }: Props) {
   const vacio = venta.lineas.length === 0;
   // Vaciar pide un segundo toque: está junto a Cobrar y un roce no debe borrar la venta.
   const [confirmando, setConfirmando] = useState(false);
@@ -40,7 +42,7 @@ export function Ticket({ venta, onCantidad, onVaciar, onCobrar }: Props) {
                   <div className="min-w-0 flex-1">
                     <p className="text-[0.9375rem] leading-snug font-medium text-texto">{l.producto.nombre}</p>
                     <p className="numeros mt-0.5 text-[0.8125rem] text-suave">
-                      {l.producto.codigo} · {formatoCordobas(l.producto.precioCentavos)} c/u
+                      {l.producto.codigo} · {l.producto.precioCentavos === 0 ? "Regalía" : `${formatoCordobas(l.producto.precioCentavos)} c/u`}
                     </p>
                   </div>
                   <p className="numeros pt-0.5 text-[0.9375rem] font-semibold text-texto">
@@ -140,11 +142,11 @@ export function Ticket({ venta, onCantidad, onVaciar, onCobrar }: Props) {
           )}
           <button
             type="button"
-            disabled={vacio}
+            disabled={vacio || enviando}
             onClick={onCobrar}
             className="presionable h-16 flex-1 rounded-2xl bg-marca text-[1.1875rem] font-semibold text-tinta shadow-[0_6px_16px_-8px_rgb(26_116_119/0.6)] hover:bg-marca-hondo disabled:bg-panel disabled:text-suave disabled:shadow-none"
           >
-            {vacio ? "Cobrar" : `Cobrar ${formatoCordobas(venta.totalCentavos)}`}
+            {vacio ? "Cobrar" : venta.totalCentavos === 0 ? "Registrar regalía" : `Cobrar ${formatoCordobas(venta.totalCentavos)}`}
           </button>
         </div>
       </footer>

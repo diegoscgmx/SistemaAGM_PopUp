@@ -25,6 +25,7 @@ export const productosDemo: ProductoFeria[] = [
   ["03-0019", "Cadena eslabón cubano", 1200, true, false],
   ["04-0002", "Anillo solitario ajustable", 300, true, true],
   ["04-0015", "Anillo de tres aros", 380, true, false],
+  ["09-0001", "Bolsita de regalo", 0, true, true],
 ].map(([codigo, nombre, precio, activo, vendido], i) => ({
   id: `fp-${i}`,
   productoId: `p-${i}`,
@@ -96,6 +97,7 @@ const dolares = (monto: number, usd: number, cambio: number) => ({
 });
 
 const ventasDemo: Venta[] = [
+  venta(15, "17:55", "Ana Lucía", [l("09-0001", "Bolsita de regalo", 0, 3)], []),
   venta(14, "17:42", "María José", [l("03-0005", "Cadena con inicial", 850)], [tarjeta(850, "4821")]),
   venta(13, "17:20", "Ana Lucía", [l("01-0078", "Pulsera permanente oro 18k", 900, 2, 900, "2x1 pulseras")], [efectivo(900, 1000)]),
   venta(12, "16:58", "María José", [l("02-0011", "Aretes argolla mediana dorados", 450.5), l("04-0002", "Anillo solitario ajustable", 300)], [dolares(750.5, 25, 165)]),
@@ -225,4 +227,5 @@ export const filasFacturarDemo = [
   fd("dia-17", "01-0078", 950, 1),
   fd("dia-17", "04-0015", 380, 2),
   fd("dia-17", "02-0011", 450.5, 1),
+  fd("dia-17", "09-0001", 0, 3),
 ];
