@@ -2,7 +2,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CircleCheck, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatoCordobas } from "@/lib/dinero";
 import { crearClienteNavegador } from "@/lib/supabase/cliente";
@@ -37,7 +37,7 @@ interface VentaRegistrada {
   numero: number;
   totalCentavos: number;
   cambioCentavos: number;
-  /** Algo que la vendedora tiene que atender antes de seguir */
+  /** Algo que hay que atender antes del siguiente cliente. */
   aviso?: string;
 }
 
@@ -80,10 +80,26 @@ export function Caja({ demo = false, sesion, dia, catalogo, promociones, tasaDol
     return () => clearTimeout(t);
   }, [porDescartar]);
 
-  const cambiarModo = (m: Modo) => {
-    setErrorCobro(null);
-    setModos((prev) => ({ ...prev, [activo.id]: m }));
-  };
+  const cambiarModo = useCallback(
+    (m: Modo) => {
+      setErrorCobro(null);
+      setModos((prev) => ({ ...prev, [activo.id]: m }));
+    },
+    [activo.id],
+  );
+
+  // Estable para que el catálogo (memo) no se repinte con cada tecla del cobro.
+  const agregarProducto = useCallback(
+    (id: string) => {
+      // Mientras se registra, el ticket no puede cambiar: se perdería al cerrarse.
+      if (enviando) return void toast.info("Espera: se está registrando la venta.");
+      // Tocar un producto con la confirmación en pantalla empieza la siguiente venta.
+      setRegistrada(null);
+      despachar({ tipo: "agregar", productoId: id });
+      cambiarModo("ticket");
+    },
+    [enviando, despachar, cambiarModo],
+  );
 
   async function registrar() {
     // Solo regalías (total C$0): se registra sin pagos.
@@ -176,18 +192,12 @@ export function Caja({ demo = false, sesion, dia, catalogo, promociones, tasaDol
     if (r.repetida) toast.info("Esta venta ya se había guardado, con el pago del primer intento. No se duplicó.");
   }
 
-  function siguienteCliente() {
-    setRegistrada(null);
-  }
-
   const panelTransicion = {
     initial: { opacity: 0, x: reducir ? 0 : 20, filter: "blur(3px)" },
     animate: { opacity: 1, x: 0, filter: "blur(0px)" },
     exit: { opacity: 0, x: reducir ? 0 : -12, filter: "blur(3px)", transition: { duration: 0.14 } },
     transition: { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const },
   };
-
-  const estaRegistrada = registrada !== null;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -199,23 +209,13 @@ export function Caja({ demo = false, sesion, dia, catalogo, promociones, tasaDol
           promoDe={promoDe}
           enCarrito={enCarrito}
           avisos={venta.avisos}
-          onAgregar={(id) => {
-            // Mientras se registra, el ticket no puede cambiar: se perdería al cerrarse.
-            if (enviando) return void toast.info("Espera: se está registrando la venta.");
-            // Tocar un producto con la confirmación en pantalla empieza la siguiente venta.
-            setRegistrada(null);
-            setErrorCobro(null);
-            despachar({ tipo: "agregar", productoId: id });
-            cambiarModo("ticket");
-          }}
+          onAgregar={agregarProducto}
         />
 
-        {/* Ticket */}
         <aside
           aria-label="Ticket de venta"
           className="flex h-[50%] min-h-0 shrink-0 flex-col border-t border-linea bg-white lg:h-auto lg:w-[420px] lg:border-t-0 lg:border-l xl:w-[460px]"
         >
-          {/* Clientes */}
           <nav aria-label="Clientes" className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-linea bg-panel px-3 py-2.5">
             {carritos.map((c) => {
               const unidades = c.lineas.reduce((s, l) => s + l.cantidad, 0);
@@ -287,9 +287,9 @@ export function Caja({ demo = false, sesion, dia, catalogo, promociones, tasaDol
           </nav>
 
           <AnimatePresence mode="wait" initial={false}>
-            {estaRegistrada ? (
+            {registrada ? (
               <motion.div key={`ok-${registrada.carritoId}`} {...panelTransicion} className="flex min-h-0 flex-1 flex-col">
-                <VentaLista venta={registrada!} onSiguiente={siguienteCliente} />
+                <VentaLista venta={registrada} onSiguiente={() => setRegistrada(null)} />
               </motion.div>
             ) : modo === "cobro" ? (
               <motion.div key={`cobro-${activo.id}`} {...panelTransicion} className="flex min-h-0 flex-1 flex-col">

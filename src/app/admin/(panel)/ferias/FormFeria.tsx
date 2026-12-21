@@ -6,11 +6,10 @@ import { toast } from "sonner";
 import { areaTexto, botonPeligro, botonPeligroTexto, botonPrimario, botonTexto, campo } from "@/components/admin/clases";
 import { Aviso } from "@/components/admin/ui";
 import { EtiquetaCampo } from "@/components/campos";
-import type { Feria } from "@/lib/admin/datos";
+import type { Feria, OtraFeria } from "@/lib/admin/datos";
 import { fechaCorta, rangoFechas } from "@/lib/admin/formato";
 import { borrarFeria, crearFeria, editarFeria } from "../acciones/ferias";
 
-type Origen = { id: string; nombre: string; fechaInicio: string; fechaFin: string };
 
 function diasEntre(inicio: string, fin: string): string[] {
   if (!inicio || !fin || fin < inicio) return [];
@@ -24,7 +23,7 @@ function diasEntre(inicio: string, fin: string): string[] {
   return dias;
 }
 
-export function FormFeria({ feria, origenes = [], sinCaja = true }: { feria?: Feria; origenes?: Origen[]; sinCaja?: boolean }) {
+export function FormFeria({ feria, origenes = [], sinCaja = true }: { feria?: Feria; origenes?: OtraFeria[]; sinCaja?: boolean }) {
   const router = useRouter();
   const [nombre, setNombre] = useState(feria?.nombre ?? "");
   const [lugar, setLugar] = useState(feria?.lugar ?? "");

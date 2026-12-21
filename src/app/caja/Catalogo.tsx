@@ -1,9 +1,10 @@
 "use client";
 import { Search, X } from "lucide-react";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { memo, useDeferredValue, useMemo, useRef, useState } from "react";
 import { formatoCordobas } from "@/lib/dinero";
 import type { AvisoPromocion, ProductoCatalogo, Promocion } from "@/lib/venta/calculo";
-import { etiquetaPromo, normalizar } from "@/lib/venta/textos";
+import { normalizar } from "@/lib/texto";
+import { etiquetaPromo } from "@/lib/venta/textos";
 
 interface Props {
   catalogo: ProductoCatalogo[];
@@ -13,7 +14,25 @@ interface Props {
   onAgregar: (productoId: string) => void;
 }
 
-export function Catalogo({ catalogo, promoDe, enCarrito, avisos, onAgregar }: Props) {
+type Indice = { p: ProductoCatalogo; codigo: string; nombre: string }[];
+
+function buscar(indice: Indice, texto: string): ProductoCatalogo[] {
+  const q = normalizar(texto);
+  if (!q) return indice.map((i) => i.p);
+  const palabras = q.split(/\s+/);
+  // Primero los que empiezan con el código tecleado, luego los demás.
+  const porCodigo: ProductoCatalogo[] = [];
+  const resto: ProductoCatalogo[] = [];
+  for (const { p, codigo, nombre } of indice) {
+    if (codigo.startsWith(q)) porCodigo.push(p);
+    else if (codigo.includes(q) || palabras.every((w) => nombre.includes(w))) resto.push(p);
+  }
+  return [...porCodigo, ...resto];
+}
+
+// memo: mientras se cobra, cada tecla en un monto vuelve a pintar la caja, y
+// sin esto también se repintarían cientos de productos que no cambiaron.
+export const Catalogo = memo(function Catalogo({ catalogo, promoDe, enCarrito, avisos, onAgregar }: Props) {
   const [busqueda, setBusqueda] = useState("");
   const consulta = useDeferredValue(busqueda);
   const campo = useRef<HTMLInputElement>(null);
@@ -22,26 +41,8 @@ export function Catalogo({ catalogo, promoDe, enCarrito, avisos, onAgregar }: Pr
     () => catalogo.map((p) => ({ p, codigo: normalizar(p.codigo), nombre: normalizar(p.nombre) })),
     [catalogo],
   );
-
-  const resultados = useMemo(() => {
-    const q = normalizar(consulta);
-    if (!q) return catalogo;
-    const palabras = q.split(/\s+/);
-    // Primero los que empiezan con el código tecleado, luego los demás.
-    const porCodigo: ProductoCatalogo[] = [];
-    const resto: ProductoCatalogo[] = [];
-    for (const { p, codigo, nombre } of indice) {
-      if (codigo.startsWith(q)) porCodigo.push(p);
-      else if (codigo.includes(q) || palabras.every((w) => nombre.includes(w))) resto.push(p);
-    }
-    return [...porCodigo, ...resto];
-  }, [catalogo, consulta, indice]);
-
+  const resultados = useMemo(() => buscar(indice, consulta), [indice, consulta]);
   const avisoDe = useMemo(() => new Map(avisos.map((a) => [a.promocion.id, a])), [avisos]);
-
-  const agregar = (id: string) => {
-    onAgregar(id);
-  };
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label="Catálogo">
@@ -51,8 +52,10 @@ export function Catalogo({ catalogo, promoDe, enCarrito, avisos, onAgregar }: Pr
           onSubmit={(e) => {
             e.preventDefault();
             // Enter con un solo resultado: lo agrega y limpia (flujo rápido por código).
-            if (resultados.length === 1 && busqueda.trim()) {
-              agregar(resultados[0].id);
+            // Se busca con lo escrito ahora: la lista en pantalla puede ir una tecla atrás.
+            const encontrados = buscar(indice, busqueda);
+            if (encontrados.length === 1 && busqueda.trim()) {
+              onAgregar(encontrados[0].id);
               setBusqueda("");
             }
           }}
@@ -115,7 +118,7 @@ export function Catalogo({ catalogo, promoDe, enCarrito, avisos, onAgregar }: Pr
                 <li key={p.id}>
                   <button
                     type="button"
-                    onClick={() => agregar(p.id)}
+                    onClick={() => onAgregar(p.id)}
                     aria-label={`Agregar ${p.nombre}, ${p.precioCentavos === 0 ? "regalía" : formatoCordobas(p.precioCentavos)}${cantidad ? `. En el ticket: ${cantidad}` : ""}`}
                     className={`presionable relative flex h-full min-h-[128px] w-full flex-col rounded-2xl border p-4 text-left ${
                       cantidad
@@ -168,7 +171,7 @@ export function Catalogo({ catalogo, promoDe, enCarrito, avisos, onAgregar }: Pr
       </div>
     </section>
   );
-}
+});
 
 function Vacio({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (

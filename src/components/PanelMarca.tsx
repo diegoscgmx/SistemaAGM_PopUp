@@ -1,9 +1,6 @@
 import { Logo } from "@/components/Logo";
 
-/**
- * Mitad turquesa de las pantallas de acceso (caja y administración). El rótulo
- * de abajo es lo único que cambia: dice a quién es la puerta.
- */
+// El rótulo es lo que distingue la entrada de la caja de la del panel, que por lo demás se ven iguales.
 export function PanelMarca({ rotulo }: { rotulo: string }) {
   return (
     <section className="relative flex flex-col items-center justify-center gap-2 overflow-hidden bg-marca px-8 py-8 text-tinta md:gap-3 md:py-0">

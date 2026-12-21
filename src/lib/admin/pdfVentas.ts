@@ -45,14 +45,13 @@ interface DatosPdf {
   dias: string;
 }
 
-/** Arma el PDF y lo descarga. */
 export async function exportarPdfVentas(datos: DatosPdf): Promise<void> {
   const doc = await crearPdfVentas({ ...datos, logo: await logoComoDataUrl(), ahora: new Date() });
   doc.save(`ventas-${paraArchivo(datos.feria.nombre) || "feria"}.pdf`);
 }
 
 /** El documento, sin tocar el navegador (así también se prueba fuera de él). */
-export async function crearPdfVentas({ factura, modo, feria, dias, logo, ahora }: DatosPdf & { logo: string | null; ahora: Date }) {
+async function crearPdfVentas({ factura, modo, feria, dias, logo, ahora }: DatosPdf & { logo: string | null; ahora: Date }) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ unit: "mm", format: "letter", compress: true });
   const ancho = doc.internal.pageSize.getWidth();
@@ -98,12 +97,11 @@ export async function crearPdfVentas({ factura, modo, feria, dias, logo, ahora }
     didParseCell: (d) => {
       if (String(d.cell.raw).startsWith("-C$")) d.cell.styles.textColor = ORO;
       if (d.section !== "body" && numericas.includes(d.column.index)) d.cell.styles.halign = "right";
-      // El total final, más grande.
       if (d.section === "foot" && d.row.index === t.pie.length - 1 && d.column.index === t.encabezado.length - 1) d.cell.styles.fontSize = 11;
     },
   });
 
-  // Pie de cada página: fecha de generación y número de página.
+  // Con fecha y hora de generación: si se imprime dos veces con ventas nuevas en medio, se nota cuál es la vieja.
   const paginas = doc.getNumberOfPages();
   const generado = new Intl.DateTimeFormat("es-NI", { dateStyle: "long", timeStyle: "short", timeZone: "America/Managua" }).format(ahora);
   for (let i = 1; i <= paginas; i++) {

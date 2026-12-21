@@ -2,17 +2,16 @@
 import { randomBytes } from "node:crypto";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { comoAdmin, fallo, hecho, type Resultado } from "@/lib/admin/accion";
-import { contrasenaDeVendedor, PIN_VALIDO } from "@/lib/pin";
+import { comoAdmin, fallo, hecho, primerError, uuid as id, type Resultado } from "@/lib/admin/accion";
+import { contrasenaDeVendedor } from "@/lib/pin";
+import { LARGO_PIN, PIN_VALIDO } from "@/lib/reglas";
 import { crearClienteAdmin } from "@/lib/supabase/servidor";
 
 // Crear usuarios y cambiar contraseñas necesita la API de Auth con la llave
 // secreta (solo en el servidor). Igual que scripts/usuarios.mjs.
 
-const id = z.uuid();
 const nombre = z.string().trim().min(2, "El nombre debe tener al menos 2 caracteres.").max(80, "El nombre admite hasta 80 caracteres.");
-const pin = z.string().regex(PIN_VALIDO, "El PIN tiene exactamente 6 dígitos.");
-const primerError = (e: z.ZodError) => e.issues[0]?.message ?? "Revisa los datos.";
+const pin = z.string().regex(PIN_VALIDO, `El PIN tiene exactamente ${LARGO_PIN} dígitos.`);
 
 type ClienteSecreto = ReturnType<typeof crearClienteAdmin>;
 

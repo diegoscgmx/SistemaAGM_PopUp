@@ -11,5 +11,3 @@ export function contrasenaDeVendedor(perfilId: string, pin: string): string {
   if (!secreto || secreto.length < 32) throw new Error("PIN_SECRET falta o es muy corto (.env.local)");
   return createHmac("sha256", secreto).update(`${perfilId}:${pin}`).digest("hex");
 }
-
-export const PIN_VALIDO = /^\d{6}$/;

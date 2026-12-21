@@ -3,10 +3,7 @@ import { fechaCorta } from "@/lib/admin/formato";
 
 const NOMBRE: Record<EstadoDia, string> = { pendiente: "sin abrir", abierto: "caja abierta", cerrado: "cerrada" };
 
-/**
- * Los días de una feria como cuentas de un collar: aro vacío sin abrir,
- * turquesa abierta, tinta cerrada. Con texto para lectores de pantalla.
- */
+// Los puntos son solo dibujo: el lector de pantalla recibe el resumen en texto.
 export function PuntosDias({ dias }: { dias: { id: string; fecha: string; estado: EstadoDia }[] }) {
   const cerrados = dias.filter((d) => d.estado === "cerrado").length;
   const abierto = dias.some((d) => d.estado === "abierto");

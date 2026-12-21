@@ -1,4 +1,5 @@
-// Alta de usuarios mientras no exista el panel de admin.
+// Usuarios desde la terminal: para crear la primera admin y para emergencias
+// (por ejemplo, si nadie puede entrar al panel). Los vendedores se manejan en el panel.
 //
 //   node --env-file=.env.local scripts/usuarios.mjs vendedor "Ana López" 123456
 //   node --env-file=.env.local scripts/usuarios.mjs admin "María Pérez" maria@correo.com "contraseña-larga"
@@ -20,7 +21,7 @@ function salir(msg) {
   process.exit(1);
 }
 
-// Debe coincidir con src/lib/pin.ts
+// Copia de src/lib/pin.ts. Si cambian por separado, los vendedores creados aquí no podrán entrar.
 function contrasenaDeVendedor(id, pin) {
   if (!pinSecreto || pinSecreto.length < 32) salir("PIN_SECRET falta o es muy corto en .env.local");
   return createHmac("sha256", pinSecreto).update(`${id}:${pin}`).digest("hex");

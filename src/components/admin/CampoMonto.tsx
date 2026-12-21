@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { campo } from "./clases";
 
-/** Campo de monto con prefijo ("C$" o "US$") en suave y número en 600, teclado decimal. */
+// type="text" con inputMode decimal: type="number" acepta "1e3" y en algunos navegadores borra el valor al escribir una coma.
 export function CampoMonto({
   prefijo = "C$",
   className = "",

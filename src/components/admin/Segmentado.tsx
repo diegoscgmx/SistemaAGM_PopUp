@@ -1,7 +1,7 @@
 "use client";
 import { Check } from "lucide-react";
 
-/** Control segmentado de 48px: la opción elegida en blanco con borde, el resto en panel. */
+/** Botones de radio con aspecto de pestañas; la elegida lleva check para no depender del color. */
 export function Segmentado<T extends string>({
   opciones,
   valor,

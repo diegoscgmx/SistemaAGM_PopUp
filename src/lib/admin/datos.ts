@@ -1,25 +1,21 @@
 import "server-only";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { z } from "zod";
+import { TASA_DOLAR_INICIAL } from "@/lib/dinero";
 import { crearClienteServidor } from "@/lib/supabase/servidor";
-import { obtenerAdmin, type SesionAdmin } from "./sesion";
+import { exigir, todasLasFilas, type Cliente } from "@/lib/supabase/consulta";
+import { compararCodigos } from "@/lib/texto";
 import type { FilaFacturaDia } from "./facturar";
 import { hoyEnManagua } from "./formato";
+import { obtenerAdmin, type SesionAdmin } from "./sesion";
 
-// Todo se lee con la sesión de la admin: el RLS de la base es quien decide.
-// Una consulta que falla se lanza (la página muestra "reintentar"); una
-// consulta sin filas es un estado normal.
-
-type Cliente = Awaited<ReturnType<typeof crearClienteServidor>>;
-
-function exigir<T>({ data, error }: { data: T; error: { message: string } | null }, que: string): T {
-  if (error) throw new Error(`panel admin (${que}): ${error.message}`);
-  return data;
-}
+// Todo se lee con la sesión de la admin, así que el RLS decide qué llega.
+// Las vistas y tablas devuelven montos bigint/numeric que PostgREST puede
+// mandar como texto: por eso todo pasa por n() / nn().
 
 const n = (v: unknown) => (v == null ? 0 : Number(v));
 const nn = (v: unknown) => (v == null ? null : Number(v));
 
-/** La admin con sesión y su cliente; si no, al login. */
 export async function exigirAdmin(): Promise<{ admin: SesionAdmin; supabase: Cliente }> {
   const admin = await obtenerAdmin();
   if (admin === "sin-sesion") redirect("/admin/login");
@@ -27,9 +23,13 @@ export async function exigirAdmin(): Promise<{ admin: SesionAdmin; supabase: Cli
   return { admin, supabase: await crearClienteServidor() };
 }
 
-// ---------------------------------------------------------------------------
-// Tipos
-// ---------------------------------------------------------------------------
+/** El id de una ruta /[id]. Si no es un uuid es un 404; si llegara a la base sería un error 500. */
+export async function idDeRuta(params: Promise<{ id: string }>): Promise<string> {
+  const { id } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
+  return id;
+}
+
 export type EstadoDia = "pendiente" | "abierto" | "cerrado";
 
 export interface Feria {
@@ -50,9 +50,9 @@ export interface ResumenDia {
   efectivo: number;
   tarjeta: number;
   transferencia: number;
-  /** lo que cubrieron los pagos en dólares, en C$ */
+  /** Lo que cubrieron los pagos en dólares, en C$. */
   dolares: number;
-  /** US$ recibidos (lo que debe haber en la caja de dólares) */
+  /** Los US$ que tiene que haber en la caja de dólares. */
   dolaresRecibidos: number;
   fondo: number;
   efectivoEsperado: number;
@@ -143,14 +143,18 @@ export interface DetalleDia {
   facturacion: FilaFacturacion[];
   promos: FilaPromo[];
   reaperturas: Reapertura[];
-  /** Otro día con la caja abierta (bloquea abrir o reabrir este). */
+  /** Solo puede haber una caja abierta: si es otra, este día no se puede abrir ni reabrir. */
   otroAbierto: { id: string; fecha: string; feria: string } | null;
 }
 
-// ---------------------------------------------------------------------------
-// Conversión de filas
-// ---------------------------------------------------------------------------
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- filas de PostgREST sin tipos generados */
+const COLUMNAS_FERIA = "id, nombre, lugar, fecha_inicio, fecha_fin, notas";
+const COLUMNAS_DIA =
+  "id, feria_id, fecha, estado, fondo_caja_centavos, abierto_en, cerrado_en, abierto_por, cerrado_por, efectivo_esperado_centavos, efectivo_contado_centavos, diferencia_centavos, dolares_esperados_centavos, dolares_contados_centavos, diferencia_dolares_centavos, notas_cierre";
+const COLUMNAS_RESUMEN =
+  "feria_dia_id, ventas_validas, ventas_anuladas, subtotal_centavos, descuento_centavos, total_centavos, efectivo_centavos, tarjeta_centavos, transferencia_centavos, dolares_centavos, dolares_recibidos_centavos, efectivo_esperado_centavos";
+const COLUMNAS_FACTURACION = "feria_dia_id, codigo, nombre, precio_unitario_centavos, cantidad, descuento_centavos, total_centavos";
+
 function aFeria(f: any): Feria {
   return { id: f.id, nombre: f.nombre, lugar: f.lugar, fechaInicio: f.fecha_inicio, fechaFin: f.fecha_fin, notas: f.notas };
 }
@@ -172,8 +176,9 @@ function aResumen(r: any | undefined, fondo: number): ResumenDia {
   };
 }
 
-function aDia(d: any, resumen: any | undefined, nombres: Map<string, string>): DiaFeria {
+function aDia(d: any, resumen: any | undefined, nombres?: Map<string, string>): DiaFeria {
   const fondo = n(d.fondo_caja_centavos);
+  const nombre = (id: string | null) => (id ? (nombres?.get(id) ?? null) : null);
   return {
     id: d.id,
     feriaId: d.feria_id,
@@ -182,8 +187,8 @@ function aDia(d: any, resumen: any | undefined, nombres: Map<string, string>): D
     fondo,
     abiertoEn: d.abierto_en,
     cerradoEn: d.cerrado_en,
-    abiertoPor: d.abierto_por ? (nombres.get(d.abierto_por) ?? null) : null,
-    cerradoPor: d.cerrado_por ? (nombres.get(d.cerrado_por) ?? null) : null,
+    abiertoPor: nombre(d.abierto_por),
+    cerradoPor: nombre(d.cerrado_por),
     efectivoEsperado: nn(d.efectivo_esperado_centavos),
     efectivoContado: nn(d.efectivo_contado_centavos),
     diferencia: nn(d.diferencia_centavos),
@@ -195,33 +200,86 @@ function aDia(d: any, resumen: any | undefined, nombres: Map<string, string>): D
   };
 }
 
-const COLUMNAS_DIA =
-  "id, feria_id, fecha, estado, fondo_caja_centavos, abierto_en, cerrado_en, abierto_por, cerrado_por, efectivo_esperado_centavos, efectivo_contado_centavos, diferencia_centavos, dolares_esperados_centavos, dolares_contados_centavos, diferencia_dolares_centavos, notas_cierre";
+function agruparPorVenta<T extends { venta_id: string }>(filas: T[]): Map<string, T[]> {
+  const grupos = new Map<string, T[]>();
+  for (const f of filas) {
+    const grupo = grupos.get(f.venta_id);
+    if (grupo) grupo.push(f);
+    else grupos.set(f.venta_id, [f]);
+  }
+  return grupos;
+}
 
 async function nombresDePerfiles(supabase: Cliente): Promise<Map<string, string>> {
   const filas = exigir(await supabase.from("perfiles").select("id, nombre"), "perfiles");
   return new Map((filas ?? []).map((p: any) => [p.id, p.nombre]));
 }
 
-// ---------------------------------------------------------------------------
-// Día (una caja)
-// ---------------------------------------------------------------------------
+// Las líneas, pagos y anulaciones se filtran por el día a través de la venta:
+// una lista de ids de venta no cabe en la URL en un día con muchas ventas.
 export async function cargarDia(supabase: Cliente, diaId: string): Promise<DetalleDia | null> {
-  const diaFila = exigir(await supabase.from("feria_dias").select(COLUMNAS_DIA).eq("id", diaId).maybeSingle(), "día");
-  if (!diaFila) return null;
-
-  const [feriaR, resumenR, ventasR, factR, promosR, audR, abiertoR, nombres] = await Promise.all([
-    supabase.from("ferias").select("id, nombre, lugar, fecha_inicio, fecha_fin, notas").eq("id", diaFila.feria_id).single(),
-    supabase.from("v_resumen_dia").select("*").eq("feria_dia_id", diaId).maybeSingle(),
-    supabase
-      .from("v_ventas")
-      .select(
-        "id, numero, creado_en, vendedor_nombre, subtotal_centavos, descuento_centavos, total_centavos, anulada, motivo_anulacion, anulada_en",
-      )
-      .eq("feria_dia_id", diaId)
-      .order("numero", { ascending: false }),
-    supabase.from("v_facturacion_dia").select("*").eq("feria_dia_id", diaId),
-    supabase.from("v_descuentos_promocion").select("*").eq("feria_dia_id", diaId),
+  const [diaR, resumenR, ventasFilas, lineas, pagos, anulaciones, factFilas, promosR, audR, abiertoR, nombres] = await Promise.all([
+    supabase.from("feria_dias").select(`${COLUMNAS_DIA}, ferias(${COLUMNAS_FERIA})`).eq("id", diaId).maybeSingle(),
+    supabase.from("v_resumen_dia").select(COLUMNAS_RESUMEN).eq("feria_dia_id", diaId).maybeSingle(),
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase
+          .from("v_ventas")
+          .select(
+            "id, numero, creado_en, vendedor_nombre, subtotal_centavos, descuento_centavos, total_centavos, anulada, motivo_anulacion, anulada_en",
+          )
+          .eq("feria_dia_id", diaId)
+          .order("numero", { ascending: false })
+          .range(desde, hasta),
+      "ventas",
+    ),
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase
+          .from("venta_lineas")
+          .select(
+            "venta_id, codigo, nombre, precio_unitario_centavos, cantidad, descuento_centavos, total_centavos, promocion_nombre, ventas!inner(feria_dia_id)",
+          )
+          .eq("ventas.feria_dia_id", diaId)
+          .order("id")
+          .range(desde, hasta),
+      "líneas",
+    ),
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase
+          .from("venta_pagos")
+          .select(
+            "venta_id, metodo, monto_centavos, efectivo_recibido_centavos, dolares_recibidos_centavos, tasa_dolar, cambio_centavos, tarjeta_ultimos4, referencia, ventas!inner(feria_dia_id)",
+          )
+          .eq("ventas.feria_dia_id", diaId)
+          .order("id")
+          .range(desde, hasta),
+      "pagos",
+    ),
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase
+          .from("anulaciones")
+          .select("venta_id, anulada_por, ventas!inner(feria_dia_id)")
+          .eq("ventas.feria_dia_id", diaId)
+          .order("venta_id")
+          .range(desde, hasta),
+      "anulaciones",
+    ),
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase
+          .from("v_facturacion_dia")
+          .select(COLUMNAS_FACTURACION)
+          .eq("feria_dia_id", diaId)
+          .order("codigo")
+          .order("nombre")
+          .order("precio_unitario_centavos")
+          .range(desde, hasta),
+      "facturación",
+    ),
+    supabase.from("v_descuentos_promocion").select("promocion_id, promocion_nombre, ventas, descuento_centavos").eq("feria_dia_id", diaId),
     supabase
       .from("auditoria")
       .select("ocurrido_en, actor_id, despues")
@@ -233,36 +291,14 @@ export async function cargarDia(supabase: Cliente, diaId: string): Promise<Detal
     nombresDePerfiles(supabase),
   ]);
 
-  const feria = aFeria(exigir(feriaR, "feria"));
-  const ventasFilas = exigir(ventasR, "ventas") ?? [];
+  const diaFila = exigir(diaR, "día") as any;
+  if (!diaFila) return null;
 
-  // Se filtran por el día a través de la venta (una lista de ids no cabe en la URL en un día largo).
-  let lineas: any[] = [];
-  let pagos: any[] = [];
-  let anulaciones: any[] = [];
-  if (ventasFilas.length) {
-    const [l, p, a] = await Promise.all([
-      supabase
-        .from("venta_lineas")
-        .select(
-          "venta_id, codigo, nombre, precio_unitario_centavos, cantidad, descuento_centavos, total_centavos, promocion_nombre, ventas!inner(feria_dia_id)",
-        )
-        .eq("ventas.feria_dia_id", diaId),
-      supabase
-        .from("venta_pagos")
-        .select(
-          "venta_id, metodo, monto_centavos, efectivo_recibido_centavos, dolares_recibidos_centavos, tasa_dolar, cambio_centavos, tarjeta_ultimos4, referencia, ventas!inner(feria_dia_id)",
-        )
-        .eq("ventas.feria_dia_id", diaId),
-      supabase.from("anulaciones").select("venta_id, anulada_por, ventas!inner(feria_dia_id)").eq("ventas.feria_dia_id", diaId),
-    ]);
-    lineas = exigir(l, "líneas") ?? [];
-    pagos = exigir(p, "pagos") ?? [];
-    anulaciones = exigir(a, "anulaciones") ?? [];
-  }
-  const anuladaPor = new Map(anulaciones.map((a) => [a.venta_id, nombres.get(a.anulada_por) ?? null]));
+  const lineasPorVenta = agruparPorVenta(lineas as any[]);
+  const pagosPorVenta = agruparPorVenta(pagos as any[]);
+  const anuladaPor = new Map((anulaciones as any[]).map((a) => [a.venta_id, nombres.get(a.anulada_por) ?? null]));
 
-  const ventas: Venta[] = ventasFilas.map((v: any) => ({
+  const ventas: Venta[] = (ventasFilas as any[]).map((v) => ({
     id: v.id,
     numero: v.numero,
     creadoEn: v.creado_en,
@@ -274,8 +310,7 @@ export async function cargarDia(supabase: Cliente, diaId: string): Promise<Detal
     motivoAnulacion: v.motivo_anulacion,
     anuladaEn: v.anulada_en,
     anuladaPor: anuladaPor.get(v.id) ?? null,
-    lineas: lineas
-      .filter((l) => l.venta_id === v.id)
+    lineas: (lineasPorVenta.get(v.id) ?? [])
       .map((l) => ({
         codigo: l.codigo,
         nombre: l.nombre,
@@ -285,27 +320,25 @@ export async function cargarDia(supabase: Cliente, diaId: string): Promise<Detal
         total: n(l.total_centavos),
         promocion: l.promocion_nombre,
       }))
-      .sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true })),
-    pagos: pagos
-      .filter((p) => p.venta_id === v.id)
-      .map((p) => ({
-        metodo: p.metodo,
-        monto: n(p.monto_centavos),
-        efectivoRecibido: nn(p.efectivo_recibido_centavos),
-        dolaresRecibidos: nn(p.dolares_recibidos_centavos),
-        tasaDolar: nn(p.tasa_dolar),
-        cambio: nn(p.cambio_centavos),
-        ultimos4: p.tarjeta_ultimos4,
-        referencia: p.referencia,
-      })),
+      .sort((a, b) => compararCodigos(a.codigo, b.codigo)),
+    pagos: (pagosPorVenta.get(v.id) ?? []).map((p) => ({
+      metodo: p.metodo,
+      monto: n(p.monto_centavos),
+      efectivoRecibido: nn(p.efectivo_recibido_centavos),
+      dolaresRecibidos: nn(p.dolares_recibidos_centavos),
+      tasaDolar: nn(p.tasa_dolar),
+      cambio: nn(p.cambio_centavos),
+      ultimos4: p.tarjeta_ultimos4,
+      referencia: p.referencia,
+    })),
   }));
 
   const abierto = exigir(abiertoR, "día abierto") as any;
   return {
     dia: aDia(diaFila, exigir(resumenR, "resumen"), nombres),
-    feria,
+    feria: aFeria(diaFila.ferias),
     ventas,
-    facturacion: aFacturacion(exigir(factR, "facturación") ?? []),
+    facturacion: aFacturacion(factFilas),
     promos: aPromos(exigir(promosR, "promos") ?? []),
     reaperturas: (exigir(audR, "auditoría") ?? []).map((r: any) => ({
       en: r.ocurrido_en,
@@ -316,7 +349,8 @@ export async function cargarDia(supabase: Cliente, diaId: string): Promise<Detal
   };
 }
 
-/** Suma filas de v_facturacion_dia por código y precio (sirve para uno o varios días). */
+// v_facturacion_dia agrupa por código, nombre y precio. Si el nombre se
+// corrigió a media feria salen dos filas; aquí se juntan en una por código y precio.
 function aFacturacion(filas: any[]): FilaFacturacion[] {
   const porClave = new Map<string, FilaFacturacion>();
   for (const f of filas) {
@@ -337,26 +371,24 @@ function aFacturacion(filas: any[]): FilaFacturacion[] {
       });
     }
   }
-  return [...porClave.values()].sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
+  return [...porClave.values()].sort((a, b) => compararCodigos(a.codigo, b.codigo));
 }
 
+// Se agrupa por id: si la promo se renombró, sale una vez con el último nombre leído.
 function aPromos(filas: any[]): FilaPromo[] {
-  const porNombre = new Map<string, FilaPromo>();
+  const porPromo = new Map<string, FilaPromo>();
   for (const f of filas) {
-    const previa = porNombre.get(f.promocion_id);
+    const previa = porPromo.get(f.promocion_id);
     if (previa) {
       previa.ventas += n(f.ventas);
       previa.descuento += n(f.descuento_centavos);
     } else {
-      porNombre.set(f.promocion_id, { nombre: f.promocion_nombre, ventas: n(f.ventas), descuento: n(f.descuento_centavos) });
+      porPromo.set(f.promocion_id, { nombre: f.promocion_nombre, ventas: n(f.ventas), descuento: n(f.descuento_centavos) });
     }
   }
-  return [...porNombre.values()].sort((a, b) => b.descuento - a.descuento);
+  return [...porPromo.values()].sort((a, b) => b.descuento - a.descuento);
 }
 
-// ---------------------------------------------------------------------------
-// Hoy: el día abierto, o qué abrir y qué se cerró
-// ---------------------------------------------------------------------------
 export interface DiaEnLista {
   id: string;
   fecha: string;
@@ -396,9 +428,12 @@ export async function cargarHoy(supabase: Cliente): Promise<Hoy> {
   ]);
   const pendientes = exigir(pendR, "por abrir") ?? [];
   const cerrados = exigir(cerrR, "cerrados") ?? [];
-  if (hayR.error) throw new Error(`panel admin (ferias): ${hayR.error.message}`);
+  exigir(hayR, "ferias");
 
-  const totales = await totalesDeDias(supabase, cerrados.map((d: any) => d.id));
+  const totales = await totalesDeDias(
+    supabase,
+    cerrados.map((d: any) => d.id),
+  );
   const aLista = (d: any): DiaEnLista => ({
     id: d.id,
     fecha: d.fecha,
@@ -430,9 +465,6 @@ async function totalesDeDias(supabase: Cliente, ids: string[]) {
   return mapa;
 }
 
-// ---------------------------------------------------------------------------
-// Ferias
-// ---------------------------------------------------------------------------
 export interface FeriaEnLista extends Feria {
   dias: { id: string; fecha: string; estado: EstadoDia }[];
   total: number;
@@ -441,23 +473,27 @@ export interface FeriaEnLista extends Feria {
 }
 
 export async function cargarFerias(supabase: Cliente): Promise<FeriaEnLista[]> {
-  const [feriasR, resumenR, prodR] = await Promise.all([
-    supabase
-      .from("ferias")
-      .select("id, nombre, lugar, fecha_inicio, fecha_fin, notas, feria_dias(id, fecha, estado)")
-      .order("fecha_inicio", { ascending: false }),
-    supabase.from("v_resumen_dia").select("feria_id, total_centavos, ventas_validas"),
-    supabase.from("feria_productos").select("feria_id").eq("activo", true),
+  const [feriasR, resumen, activos] = await Promise.all([
+    supabase.from("ferias").select(`${COLUMNAS_FERIA}, feria_dias(id, fecha, estado)`).order("fecha_inicio", { ascending: false }),
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase.from("v_resumen_dia").select("feria_dia_id, feria_id, total_centavos, ventas_validas").order("feria_dia_id").range(desde, hasta),
+      "resumen",
+    ),
+    todasLasFilas(
+      (desde, hasta) => supabase.from("feria_productos").select("feria_id").eq("activo", true).order("id").range(desde, hasta),
+      "productos",
+    ),
   ]);
   const totales = new Map<string, { total: number; ventas: number }>();
-  for (const r of exigir(resumenR, "resumen") ?? []) {
+  for (const r of resumen as any[]) {
     const t = totales.get(r.feria_id) ?? { total: 0, ventas: 0 };
     t.total += n(r.total_centavos);
     t.ventas += n(r.ventas_validas);
     totales.set(r.feria_id, t);
   }
   const productos = new Map<string, number>();
-  for (const p of exigir(prodR, "productos") ?? []) productos.set(p.feria_id, (productos.get(p.feria_id) ?? 0) + 1);
+  for (const p of activos as any[]) productos.set(p.feria_id, (productos.get(p.feria_id) ?? 0) + 1);
 
   return (exigir(feriasR, "ferias") ?? []).map((f: any) => ({
     ...aFeria(f),
@@ -468,34 +504,53 @@ export async function cargarFerias(supabase: Cliente): Promise<FeriaEnLista[]> {
   }));
 }
 
+/** La feria con sus días y el resumen de cada uno (sin los nombres de quién abrió o cerró). */
 export async function cargarFeria(supabase: Cliente, feriaId: string): Promise<{ feria: Feria; dias: DiaFeria[] } | null> {
-  const feriaFila = exigir(
-    await supabase.from("ferias").select("id, nombre, lugar, fecha_inicio, fecha_fin, notas").eq("id", feriaId).maybeSingle(),
-    "feria",
-  );
-  if (!feriaFila) return null;
-  const [diasR, resumenR, nombres] = await Promise.all([
+  const [feriaR, diasR, resumenR] = await Promise.all([
+    supabase.from("ferias").select(COLUMNAS_FERIA).eq("id", feriaId).maybeSingle(),
     supabase.from("feria_dias").select(COLUMNAS_DIA).eq("feria_id", feriaId).order("fecha"),
-    supabase.from("v_resumen_dia").select("*").eq("feria_id", feriaId),
-    nombresDePerfiles(supabase),
+    supabase.from("v_resumen_dia").select(COLUMNAS_RESUMEN).eq("feria_id", feriaId),
   ]);
+  const feriaFila = exigir(feriaR, "feria");
+  if (!feriaFila) return null;
   const resumenes = new Map((exigir(resumenR, "resumen") ?? []).map((r: any) => [r.feria_dia_id, r]));
   return {
     feria: aFeria(feriaFila),
-    dias: (exigir(diasR, "días") ?? []).map((d: any) => aDia(d, resumenes.get(d.id), nombres)),
+    dias: (exigir(diasR, "días") ?? []).map((d: any) => aDia(d, resumenes.get(d.id))),
   };
+}
+
+/** Para el formulario de datos: la feria y si ya tuvo alguna caja (entonces sus fechas no se mueven libremente). */
+export async function cargarDatosFeria(supabase: Cliente, feriaId: string): Promise<{ feria: Feria; sinCaja: boolean } | null> {
+  const [feriaR, conCajaR] = await Promise.all([
+    supabase.from("ferias").select(COLUMNAS_FERIA).eq("id", feriaId).maybeSingle(),
+    supabase.from("feria_dias").select("id", { count: "exact", head: true }).eq("feria_id", feriaId).neq("estado", "pendiente"),
+  ]);
+  const feriaFila = exigir(feriaR, "feria");
+  if (!feriaFila) return null;
+  exigir(conCajaR, "días con caja");
+  return { feria: aFeria(feriaFila), sinCaja: (conCajaR.count ?? 0) === 0 };
 }
 
 export interface ReporteFeria {
   vendedores: { nombre: string; ventas: number; total: number }[];
 }
 
-/** Lo vendido por cada vendedor (el detalle por producto está en Facturar). */
-export async function cargarReporteFeria(supabase: Cliente, diaIds: string[]): Promise<ReporteFeria> {
-  if (!diaIds.length) return { vendedores: [] };
-  const ventasR = await supabase.from("v_ventas").select("vendedor_nombre, total_centavos").in("feria_dia_id", diaIds).eq("anulada", false);
+// Un día pendiente nunca tiene ventas, así que basta filtrar por la feria.
+export async function cargarReporteFeria(supabase: Cliente, feriaId: string): Promise<ReporteFeria> {
+  const ventas = await todasLasFilas(
+    (desde, hasta) =>
+      supabase
+        .from("v_ventas")
+        .select("vendedor_nombre, total_centavos")
+        .eq("feria_id", feriaId)
+        .eq("anulada", false)
+        .order("id")
+        .range(desde, hasta),
+    "ventas por vendedor",
+  );
   const vendedores = new Map<string, { nombre: string; ventas: number; total: number }>();
-  for (const v of exigir(ventasR, "ventas") ?? []) {
+  for (const v of ventas as any[]) {
     const fila = vendedores.get(v.vendedor_nombre) ?? { nombre: v.vendedor_nombre, ventas: 0, total: 0 };
     fila.ventas += 1;
     fila.total += n(v.total_centavos);
@@ -504,9 +559,6 @@ export async function cargarReporteFeria(supabase: Cliente, diaIds: string[]): P
   return { vendedores: [...vendedores.values()].sort((a, b) => b.total - a.total) };
 }
 
-// ---------------------------------------------------------------------------
-// Catálogo y promociones
-// ---------------------------------------------------------------------------
 export interface ProductoFeria {
   id: string;
   productoId: string;
@@ -514,21 +566,36 @@ export interface ProductoFeria {
   nombre: string;
   precio: number;
   activo: boolean;
-  /** Ya se vendió: no se puede quitar, solo desactivar. */
+  /** Si ya se vendió no se puede quitar del catálogo, solo ocultar. */
   vendido: boolean;
 }
 
-export async function cargarCatalogo(supabase: Cliente, feriaId: string): Promise<ProductoFeria[]> {
-  const [catR, vendR] = await Promise.all([
-    supabase
-      .from("feria_productos")
-      .select("id, producto_id, precio_centavos, activo, productos(codigo, nombre)")
-      .eq("feria_id", feriaId),
-    supabase.from("venta_lineas").select("feria_producto_id").eq("feria_id", feriaId),
+/**
+ * Con `conVendidos: false` no se leen las líneas de venta de la feria (las
+ * promociones no usan esa marca y en una feria grande son miles de filas).
+ */
+export async function cargarCatalogo(supabase: Cliente, feriaId: string, { conVendidos = true } = {}): Promise<ProductoFeria[]> {
+  const [catalogo, lineas] = await Promise.all([
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase
+          .from("feria_productos")
+          .select("id, producto_id, precio_centavos, activo, productos(codigo, nombre)")
+          .eq("feria_id", feriaId)
+          .order("id")
+          .range(desde, hasta),
+      "catálogo",
+    ),
+    conVendidos
+      ? todasLasFilas(
+          (desde, hasta) => supabase.from("venta_lineas").select("feria_producto_id").eq("feria_id", feriaId).order("id").range(desde, hasta),
+          "vendidos",
+        )
+      : [],
   ]);
-  const vendidos = new Set((exigir(vendR, "vendidos") ?? []).map((l: any) => l.feria_producto_id));
-  return (exigir(catR, "catálogo") ?? [])
-    .map((p: any) => ({
+  const vendidos = new Set((lineas as any[]).map((l) => l.feria_producto_id));
+  return (catalogo as any[])
+    .map((p) => ({
       id: p.id,
       productoId: p.producto_id,
       codigo: p.productos.codigo,
@@ -537,7 +604,7 @@ export async function cargarCatalogo(supabase: Cliente, feriaId: string): Promis
       activo: p.activo,
       vendido: vendidos.has(p.id),
     }))
-    .sort((a: ProductoFeria, b: ProductoFeria) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
+    .sort((a, b) => compararCodigos(a.codigo, b.codigo));
 }
 
 export interface PromocionAdmin {
@@ -552,11 +619,12 @@ export interface PromocionAdmin {
   activa: boolean;
   productos: string[];
   dias: string[];
+  /** Ya se aplicó en alguna venta: sus reglas quedan congeladas en la base. */
   usada: boolean;
 }
 
 export async function cargarPromociones(supabase: Cliente, feriaId: string): Promise<PromocionAdmin[]> {
-  const [promR, usadasR] = await Promise.all([
+  const [promR, conPromo] = await Promise.all([
     supabase
       .from("promociones")
       .select(
@@ -564,9 +632,19 @@ export async function cargarPromociones(supabase: Cliente, feriaId: string): Pro
       )
       .eq("feria_id", feriaId)
       .order("creado_en"),
-    supabase.from("venta_lineas").select("promocion_id").eq("feria_id", feriaId).not("promocion_id", "is", null),
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase
+          .from("venta_lineas")
+          .select("promocion_id")
+          .eq("feria_id", feriaId)
+          .not("promocion_id", "is", null)
+          .order("id")
+          .range(desde, hasta),
+      "promos usadas",
+    ),
   ]);
-  const usadas = new Set((exigir(usadasR, "promos usadas") ?? []).map((l: any) => l.promocion_id));
+  const usadas = new Set((conPromo as any[]).map((l) => l.promocion_id));
   return (exigir(promR, "promociones") ?? []).map((p: any) => ({
     id: p.id,
     nombre: p.nombre,
@@ -583,11 +661,18 @@ export async function cargarPromociones(supabase: Cliente, feriaId: string): Pro
   }));
 }
 
-/** Otras ferias, para copiar catálogo o promociones. */
-export async function cargarOtrasFerias(supabase: Cliente, excepto?: string): Promise<{ id: string; nombre: string; fechaInicio: string; fechaFin: string }[]> {
-  let q = supabase.from("ferias").select("id, nombre, fecha_inicio, fecha_fin").order("fecha_inicio", { ascending: false });
-  if (excepto) q = q.neq("id", excepto);
-  return (exigir(await q, "ferias") ?? []).map((f: any) => ({
+export interface OtraFeria {
+  id: string;
+  nombre: string;
+  fechaInicio: string;
+  fechaFin: string;
+}
+
+/** Ferias de donde copiar catálogo o promociones. */
+export async function cargarOtrasFerias(supabase: Cliente, excepto?: string): Promise<OtraFeria[]> {
+  let consulta = supabase.from("ferias").select("id, nombre, fecha_inicio, fecha_fin").order("fecha_inicio", { ascending: false });
+  if (excepto) consulta = consulta.neq("id", excepto);
+  return (exigir(await consulta, "ferias") ?? []).map((f: any) => ({
     id: f.id,
     nombre: f.nombre,
     fechaInicio: f.fecha_inicio,
@@ -595,9 +680,6 @@ export async function cargarOtrasFerias(supabase: Cliente, excepto?: string): Pr
   }));
 }
 
-// ---------------------------------------------------------------------------
-// Vendedores y ajustes
-// ---------------------------------------------------------------------------
 export interface Persona {
   id: string;
   nombre: string;
@@ -607,50 +689,54 @@ export interface Persona {
 }
 
 export async function cargarPersonas(supabase: Cliente): Promise<Persona[]> {
-  const filas = exigir(
-    await supabase.from("perfiles").select("id, nombre, rol, activo, creado_en").order("nombre"),
-    "perfiles",
-  );
+  const filas = exigir(await supabase.from("perfiles").select("id, nombre, rol, activo, creado_en").order("nombre"), "perfiles");
   return (filas ?? []).map((p: any) => ({ id: p.id, nombre: p.nombre, rol: p.rol, activo: p.activo, creadoEn: p.creado_en }));
 }
 
 export async function cargarAjustes(supabase: Cliente): Promise<{ tasaDolar: number; actualizadoEn: string | null }> {
   const fila = exigir(await supabase.from("ajustes").select("tasa_dolar, actualizado_en").maybeSingle(), "ajustes");
-  return { tasaDolar: fila ? Number(fila.tasa_dolar) : 36.62, actualizadoEn: fila?.actualizado_en ?? null };
+  return { tasaDolar: fila ? Number(fila.tasa_dolar) : TASA_DOLAR_INICIAL, actualizadoEn: fila?.actualizado_en ?? null };
 }
 
-// ---------------------------------------------------------------------------
-// Resumen para facturar
-// ---------------------------------------------------------------------------
 export interface DatosFacturar {
   feria: { nombre: string; lugar: string | null };
   dias: { id: string; fecha: string; estado: EstadoDia }[];
   filas: FilaFacturaDia[];
 }
 
-/** Días de la feria y lo vendido en cada uno, producto por producto. */
+/** Lo vendido en cada día de la feria, producto por producto, para la pestaña Ventas. */
 export async function cargarFacturar(supabase: Cliente, feriaId: string): Promise<DatosFacturar | null> {
-  const feriaFila = exigir(await supabase.from("ferias").select("nombre, lugar").eq("id", feriaId).maybeSingle(), "feria");
+  const [feriaR, diasR] = await Promise.all([
+    supabase.from("ferias").select("nombre, lugar").eq("id", feriaId).maybeSingle(),
+    supabase.from("feria_dias").select("id, fecha, estado").eq("feria_id", feriaId).order("fecha"),
+  ]);
+  const feriaFila = exigir(feriaR, "feria");
   if (!feriaFila) return null;
   const feria = { nombre: feriaFila.nombre as string, lugar: (feriaFila.lugar as string | null) ?? null };
-  const dias = (exigir(await supabase.from("feria_dias").select("id, fecha, estado").eq("feria_id", feriaId).order("fecha"), "días") ?? []).map(
-    (d: any) => ({ id: d.id as string, fecha: d.fecha as string, estado: d.estado as EstadoDia }),
-  );
+  const dias = (exigir(diasR, "días") ?? []).map((d: any) => ({ id: d.id as string, fecha: d.fecha as string, estado: d.estado as EstadoDia }));
   if (!dias.length) return { feria, dias, filas: [] };
-  const filas = exigir(
-    await supabase
-      .from("v_facturacion_dia")
-      .select("feria_dia_id, codigo, nombre, precio_unitario_centavos, cantidad, descuento_centavos, total_centavos")
-      .in(
-        "feria_dia_id",
-        dias.map((d) => d.id),
-      ),
+
+  // Una feria dura como mucho 31 días, así que la lista de ids sí cabe en la URL.
+  const filas = await todasLasFilas(
+    (desde, hasta) =>
+      supabase
+        .from("v_facturacion_dia")
+        .select(COLUMNAS_FACTURACION)
+        .in(
+          "feria_dia_id",
+          dias.map((d) => d.id),
+        )
+        .order("feria_dia_id")
+        .order("codigo")
+        .order("nombre")
+        .order("precio_unitario_centavos")
+        .range(desde, hasta),
     "facturación",
   );
   return {
     feria,
     dias,
-    filas: (filas ?? []).map((f: any) => ({
+    filas: (filas as any[]).map((f) => ({
       diaId: f.feria_dia_id,
       codigo: f.codigo,
       nombre: f.nombre,

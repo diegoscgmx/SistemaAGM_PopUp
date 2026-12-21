@@ -4,7 +4,8 @@ import { ArrowLeft, CircleAlert, LoaderCircle, MailCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { CampoContrasena, CLASE_CAMPO, EtiquetaCampo } from "@/components/campos";
+import { campoBase } from "@/components/admin/clases";
+import { CampoContrasena, EtiquetaCampo } from "@/components/campos";
 import { entrarComoAdmin, pedirEnlace, type Resultado } from "../acciones";
 
 type Paso = "entrar" | "recuperar" | "enviado";
@@ -185,7 +186,7 @@ function Entrar({
           onChange={(e) => setCorreo(e.target.value)}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby="aviso-entrar"
-          className={`mt-2 ${CLASE_CAMPO}`}
+          className={`mt-2 ${campoBase}`}
         />
       </div>
 
@@ -295,7 +296,7 @@ function Recuperar({
           }}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby="aviso-recuperar"
-          className={`mt-2 ${CLASE_CAMPO}`}
+          className={`mt-2 ${campoBase}`}
         />
       </div>
 

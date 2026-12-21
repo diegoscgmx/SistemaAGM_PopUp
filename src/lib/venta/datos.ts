@@ -1,6 +1,9 @@
 import "server-only";
 import { io } from "next/cache";
+import { TASA_DOLAR_INICIAL } from "@/lib/dinero";
+import { exigir, todasLasFilas } from "@/lib/supabase/consulta";
 import { crearClienteServidor } from "@/lib/supabase/servidor";
+import { compararCodigos } from "@/lib/texto";
 import type { ProductoCatalogo, Promocion } from "./calculo";
 
 export interface Sesion {
@@ -17,12 +20,9 @@ export interface DiaAbierto {
   feriaLugar: string | null;
 }
 
-/** Valor de la tasa si la tabla de ajustes está vacía. */
-export const TASA_DOLAR_INICIAL = 36.62;
-
 export interface DatosCaja {
   sesion: Sesion;
-  /** Córdobas por dólar, solo para la calculadora (las ventas son en córdobas). */
+  /** Córdobas por dólar. La venta siempre se registra en córdobas. */
   tasaDolar: number;
   dia: DiaAbierto | null;
   catalogo: ProductoCatalogo[];
@@ -30,44 +30,31 @@ export interface DatosCaja {
 }
 
 /**
- * Una consulta que falla no es lo mismo que una consulta sin filas: se lanza
- * para que app/error.tsx ofrezca reintentar, en vez de mostrar datos falsos.
- */
-function exigir<T>({ data, error }: { data: T; error: { message: string } | null }, que: string): T {
-  if (error) throw new Error(`cargarDatosCaja (${que}): ${error.message}`);
-  return data;
-}
-
-/**
- * Todo lo que la pantalla de venta necesita, leído con la sesión del usuario (RLS).
- * "sin-acceso": hay sesión, pero el usuario ya no está activo.
+ * Lo que necesita la pantalla de venta, leído con la sesión del usuario: el
+ * RLS solo deja ver la feria con caja abierta y su catálogo activo.
+ * "sin-acceso" = hay sesión pero el perfil está desactivado.
  */
 export async function cargarDatosCaja(): Promise<DatosCaja | "sin-sesion" | "sin-acceso"> {
-  // La sesión de Supabase compara vencimientos con la hora actual: todo esto es por visita.
+  // La sesión compara vencimientos con la hora actual: esto es por visita, no del prerender.
   await io();
   const supabase = await crearClienteServidor();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims.sub;
   if (!userId) return "sin-sesion";
 
-  const perfil = exigir(
-    await supabase.from("perfiles").select("id, nombre, rol, activo").eq("id", userId).maybeSingle(),
-    "perfil",
-  );
+  const [perfilR, ajustesR, diaR] = await Promise.all([
+    supabase.from("perfiles").select("id, nombre, rol, activo").eq("id", userId).maybeSingle(),
+    supabase.from("ajustes").select("tasa_dolar").maybeSingle(),
+    supabase.from("feria_dias").select("id, fecha, feria_id, ferias(nombre, lugar)").eq("estado", "abierto").maybeSingle(),
+  ]);
+  const perfil = exigir(perfilR, "perfil");
   if (!perfil || !perfil.activo) return "sin-acceso";
   const sesion: Sesion = { id: perfil.id, nombre: perfil.nombre, rol: perfil.rol };
 
-  const ajustes = exigir(await supabase.from("ajustes").select("tasa_dolar").maybeSingle(), "tasa");
+  const ajustes = exigir(ajustesR, "tasa");
   const tasaDolar = ajustes?.tasa_dolar ? Number(ajustes.tasa_dolar) : TASA_DOLAR_INICIAL;
 
-  const diaFila = exigir(
-    await supabase
-      .from("feria_dias")
-      .select("id, fecha, feria_id, ferias(nombre, lugar)")
-      .eq("estado", "abierto")
-      .maybeSingle(),
-    "día abierto",
-  );
+  const diaFila = exigir(diaR, "día abierto");
   if (!diaFila) return { sesion, tasaDolar, dia: null, catalogo: [], promociones: [] };
 
   const feria = diaFila.ferias as unknown as { nombre: string; lugar: string | null };
@@ -79,12 +66,18 @@ export async function cargarDatosCaja(): Promise<DatosCaja | "sin-sesion" | "sin
     feriaLugar: feria.lugar,
   };
 
-  const [respuestaProductos, respuestaPromos] = await Promise.all([
-    supabase
-      .from("feria_productos")
-      .select("id, precio_centavos, productos(codigo, nombre)")
-      .eq("feria_id", dia.feriaId)
-      .eq("activo", true),
+  const [productos, promosR] = await Promise.all([
+    todasLasFilas(
+      (desde, hasta) =>
+        supabase
+          .from("feria_productos")
+          .select("id, precio_centavos, productos(codigo, nombre)")
+          .eq("feria_id", dia.feriaId)
+          .eq("activo", true)
+          .order("id")
+          .range(desde, hasta),
+      "catálogo",
+    ),
     supabase
       .from("promociones")
       .select(
@@ -93,15 +86,14 @@ export async function cargarDatosCaja(): Promise<DatosCaja | "sin-sesion" | "sin
       .eq("feria_id", dia.feriaId)
       .eq("activa", true),
   ]);
-  const productos = exigir(respuestaProductos, "catálogo");
-  const promos = exigir(respuestaPromos, "promociones");
+  const promos = exigir(promosR, "promociones");
 
-  const catalogo: ProductoCatalogo[] = (productos ?? [])
+  const catalogo: ProductoCatalogo[] = productos
     .map((p) => {
       const prod = p.productos as unknown as { codigo: string; nombre: string };
       return { id: p.id, codigo: prod.codigo, nombre: prod.nombre, precioCentavos: Number(p.precio_centavos) };
     })
-    .sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
+    .sort((a, b) => compararCodigos(a.codigo, b.codigo));
 
   const promociones: Promocion[] = (promos ?? []).map((p) => ({
     id: p.id,

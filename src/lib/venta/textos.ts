@@ -14,16 +14,9 @@ export function textoAviso(a: AvisoPromocion): string {
   return `Faltan ${a.faltan} para el ${etiquetaPromo(a.promocion)}`;
 }
 
-/** Normaliza para buscar sin importar tildes ni mayúsculas. */
-export function normalizar(texto: string): string {
-  return texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
-}
+const diaLargo = new Intl.DateTimeFormat("es-NI", { weekday: "long", day: "numeric", month: "long" });
 
+/** "lunes, 15 de diciembre". La fecha es un date: se fija al mediodía para no cruzar de día. */
 export function fechaLarga(fechaISO: string): string {
-  // fecha es un date (YYYY-MM-DD); se fija el mediodía para no cruzar de día.
-  return new Date(`${fechaISO}T12:00:00`).toLocaleDateString("es-NI", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+  return diaLargo.format(new Date(`${fechaISO}T12:00:00`));
 }

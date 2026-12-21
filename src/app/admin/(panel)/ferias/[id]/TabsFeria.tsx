@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** Pestañas de una feria: borde turquesa profundo y texto en 600 en la activa (no solo color). */
 export function TabsFeria({ feriaId, productos, promos }: { feriaId: string; productos: number; promos: number }) {
   const ruta = usePathname();
   const base = `/admin/ferias/${feriaId}`;

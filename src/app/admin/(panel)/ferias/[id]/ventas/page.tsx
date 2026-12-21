@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { z } from "zod";
-import { cargarFacturar, exigirAdmin } from "@/lib/admin/datos";
+import { cargarFacturar, exigirAdmin, idDeRuta } from "@/lib/admin/datos";
 import { ResumenVentas } from "./ResumenVentas";
 
 export const metadata = { title: "Ventas · Administración · AguaMarina" };
@@ -15,8 +14,7 @@ export default function PaginaVentas({ params }: PageProps<"/admin/ferias/[id]/v
 }
 
 async function Ventas({ params }: Pick<PageProps<"/admin/ferias/[id]/ventas">, "params">) {
-  const { id } = await params;
-  if (!z.uuid().safeParse(id).success) notFound();
+  const id = await idDeRuta(params);
   const { supabase } = await exigirAdmin();
   const datos = await cargarFacturar(supabase, id);
   if (!datos) notFound();

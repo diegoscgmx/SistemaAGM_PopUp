@@ -1,14 +1,12 @@
-import { Banknote, CreditCard, DollarSign, Landmark } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
 import { Suspense } from "react";
-import { z } from "zod";
 import { tituloSeccion } from "@/components/admin/clases";
 import { ChipDiferencia, ChipEstado, ChipPromo, Vacio } from "@/components/admin/ui";
-import { cargarFeria, cargarReporteFeria, exigirAdmin, type DiaFeria } from "@/lib/admin/datos";
+import { CintaMetodos } from "@/components/MetodosPago";
+import { cargarFeria, cargarReporteFeria, exigirAdmin, idDeRuta, type DiaFeria } from "@/lib/admin/datos";
 import { hoyEnManagua, partesFecha, plural } from "@/lib/admin/formato";
-import { formatoCordobas, formatoDolares } from "@/lib/dinero";
+import { formatoCordobas } from "@/lib/dinero";
 
 export const metadata = { title: "Feria · Administración · AguaMarina" };
 
@@ -21,14 +19,12 @@ export default function PaginaFeria({ params }: PageProps<"/admin/ferias/[id]">)
 }
 
 async function Resumen({ params }: Pick<PageProps<"/admin/ferias/[id]">, "params">) {
-  const { id } = await params;
-  if (!z.uuid().safeParse(id).success) notFound();
+  const id = await idDeRuta(params);
   const { supabase } = await exigirAdmin();
-  const datos = await cargarFeria(supabase, id);
+  const [datos, reporte] = await Promise.all([cargarFeria(supabase, id), cargarReporteFeria(supabase, id)]);
   if (!datos) notFound();
   const { dias } = datos;
   const conCaja = dias.filter((d) => d.estado !== "pendiente");
-  const reporte = await cargarReporteFeria(supabase, conCaja.map((d) => d.id));
   const hoy = hoyEnManagua();
 
   const suma = (f: (d: DiaFeria) => number) => dias.reduce((s, d) => s + f(d), 0);
@@ -106,12 +102,14 @@ async function Resumen({ params }: Pick<PageProps<"/admin/ferias/[id]">, "params
                 {descuento > 0 && <ChipPromo>Descuentos {formatoCordobas(descuento)}</ChipPromo>}
               </p>
             </div>
-            <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-linea bg-linea md:grid-cols-4">
-              <Celda icono={<Banknote />} nombre="Efectivo" valor={formatoCordobas(suma((d) => d.resumen.efectivo))} />
-              <Celda icono={<DollarSign />} nombre="Dólares" valor={formatoDolares(suma((d) => d.resumen.dolaresRecibidos))} />
-              <Celda icono={<CreditCard />} nombre="Tarjeta" valor={formatoCordobas(suma((d) => d.resumen.tarjeta))} />
-              <Celda icono={<Landmark />} nombre="Transferencia" valor={formatoCordobas(suma((d) => d.resumen.transferencia))} />
-            </dl>
+            <CintaMetodos
+              totales={{
+                efectivo: suma((d) => d.resumen.efectivo),
+                dolaresRecibidos: suma((d) => d.resumen.dolaresRecibidos),
+                tarjeta: suma((d) => d.resumen.tarjeta),
+                transferencia: suma((d) => d.resumen.transferencia),
+              }}
+            />
 
             {reporte.vendedores.length > 0 && (
               <>
@@ -140,18 +138,6 @@ async function Resumen({ params }: Pick<PageProps<"/admin/ferias/[id]">, "params
           </>
         )}
       </section>
-    </div>
-  );
-}
-
-function Celda({ icono, nombre, valor }: { icono: ReactNode; nombre: string; valor: string }) {
-  return (
-    <div className="bg-white px-4 py-4">
-      <dt className="flex items-center gap-2 text-[0.8125rem] font-medium text-suave [&_svg]:size-4 [&_svg]:text-marca-700">
-        {icono}
-        {nombre}
-      </dt>
-      <dd className="numeros mt-1.5 text-[1.25rem] leading-tight font-semibold text-texto">{valor}</dd>
     </div>
   );
 }

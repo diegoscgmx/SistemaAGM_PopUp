@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-/** Logo script oficial. `blanco` lo invierte para usarlo sobre turquesa. */
+/** `blanco` lo pinta blanco con un filtro: el PNG oficial solo existe en color. */
 export function Logo({ blanco = false, className = "" }: { blanco?: boolean; className?: string }) {
   return (
     <Image

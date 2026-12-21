@@ -2,7 +2,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { LARGO_MINIMO_CONTRASENA } from "@/lib/admin/reglas";
+import { olvidarRecuperacion, vieneDeRecuperacion } from "@/lib/admin/recuperacion";
+import { LARGO_MINIMO_CONTRASENA } from "@/lib/reglas";
+import { esAdminActiva } from "@/lib/admin/sesion";
 import { crearClienteAdmin, crearClienteServidor } from "@/lib/supabase/servidor";
 
 export type Resultado = { ok: true } | { ok: false; mensaje: string };
@@ -27,13 +29,9 @@ export async function entrarComoAdmin(correoIngresado: string, contrasena: strin
     return { ok: false, mensaje: "No pudimos iniciar sesión. Revisa la conexión e intenta otra vez." };
   }
 
-  // Solo administración entra por aquí; los vendedores usan su nombre y PIN.
-  const { data: perfil } = await supabase
-    .from("perfiles")
-    .select("rol, activo")
-    .eq("id", data.user.id)
-    .maybeSingle();
-  if (!perfil || perfil.rol !== "admin" || !perfil.activo) {
+  // Por aquí solo entra administración: un vendedor entra con su nombre y PIN.
+  const { data: perfil } = await supabase.from("perfiles").select("rol, activo").eq("id", data.user.id).maybeSingle();
+  if (!esAdminActiva(perfil)) {
     await supabase.auth.signOut();
     return { ok: false, mensaje: "Esta cuenta no tiene acceso de administración." };
   }
@@ -85,21 +83,26 @@ async function esCorreoDeAdmin(buscado: string) {
   const admin = crearClienteAdmin();
   const { data: perfiles, error } = await admin.from("perfiles").select("id").eq("rol", "admin").eq("activo", true);
   if (error) throw error;
-  for (const { id } of perfiles) {
-    const { data } = await admin.auth.admin.getUserById(id);
-    if (data.user?.email?.toLowerCase() === buscado) return true;
-  }
-  return false;
+  const usuarios = await Promise.all(perfiles.map(({ id }) => admin.auth.admin.getUserById(id)));
+  return usuarios.some(({ data }) => data.user?.email?.toLowerCase() === buscado);
 }
 
-/** Origen del sitio para el enlace del correo. Supabase solo acepta los de su lista de URLs permitidas. */
+// A dónde apunta el enlace del correo. En producción sale de la configuración y
+// nunca de las cabeceras de la petición: Origin y Host los pone quien llama, y
+// entonces solo la lista de URLs permitidas de Supabase evitaría que el enlace
+// (con su código de acceso) terminara en otro sitio. Vercel define
+// VERCEL_PROJECT_PRODUCTION_URL solo; NEXT_PUBLIC_SITE_URL sirve para un dominio propio.
 async function baseDelSitio() {
   const fija = process.env.NEXT_PUBLIC_SITE_URL;
   if (fija) return fija.replace(/\/+$/, "");
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (vercel) return `https://${vercel}`;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Falta NEXT_PUBLIC_SITE_URL: sin ella no se puede armar el enlace del correo.");
+  }
+  // En desarrollo se abre por localhost o por la IP de la PC: vale la de la petición.
   const h = await headers();
-  const origen = h.get("origin");
-  if (origen) return origen;
-  return `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  return h.get("origin") ?? `http://${h.get("host")}`;
 }
 
 const entradaNueva = z
@@ -127,8 +130,9 @@ export async function guardarContrasena(contrasena: string, repetida: string): P
   if (!id) return { ok: false, mensaje: "El enlace venció. Pide uno nuevo desde «¿La olvidaste?»." };
 
   const { data: perfil } = await supabase.from("perfiles").select("rol, activo").eq("id", id).maybeSingle();
-  if (!perfil || perfil.rol !== "admin" || !perfil.activo) {
-    return { ok: false, mensaje: "Esta cuenta no tiene acceso de administración." };
+  if (!esAdminActiva(perfil)) return { ok: false, mensaje: "Esta cuenta no tiene acceso de administración." };
+  if (!(await vieneDeRecuperacion(id))) {
+    return { ok: false, mensaje: "Para cambiar la contraseña, pide un enlace nuevo desde «¿La olvidaste?»." };
   }
 
   const { error } = await supabase.auth.updateUser({ password: datos.data.contrasena });
@@ -140,6 +144,7 @@ export async function guardarContrasena(contrasena: string, repetida: string): P
     console.error("guardarContrasena", error);
     return { ok: false, mensaje: "No pudimos guardarla. Revisa la conexión e intenta otra vez." };
   }
+  await olvidarRecuperacion();
   return { ok: true };
 }
 

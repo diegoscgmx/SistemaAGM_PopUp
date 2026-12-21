@@ -5,6 +5,11 @@ import { NextResponse, type NextRequest } from "next/server";
 // tenga sesión. Es solo un filtro rápido: la autorización real la hacen la
 // página (que vuelve a validar al usuario) y el RLS de la base de datos.
 export async function proxy(request: NextRequest) {
+  const ruta = request.nextUrl.pathname;
+  // /demo solo existe en desarrollo (la página devuelve 404 en producción).
+  // /auth/confirmar abre él mismo la sesión del enlace del correo.
+  if (ruta.startsWith("/demo") || ruta.startsWith("/auth/")) return NextResponse.next({ request });
+
   let response = NextResponse.next({ request });
   // Impiden que un caché intermedio guarde una respuesta que trae la sesión.
   let sinCache: Record<string, string> = {};
@@ -36,10 +41,6 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const conSesion = Boolean(data?.claims);
-  const ruta = request.nextUrl.pathname;
-  // /demo solo existe en desarrollo (la página devuelve 404 en producción).
-  // /auth/confirmar abre la sesión del enlace del correo: pasa con o sin sesión.
-  if (ruta.startsWith("/demo") || ruta.startsWith("/auth/")) return response;
 
   const enLogin = ruta === "/login" || ruta.startsWith("/login/");
   const enLoginAdmin = ruta === "/admin/login";

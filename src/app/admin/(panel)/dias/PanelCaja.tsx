@@ -10,10 +10,10 @@ import { EtiquetaCampo } from "@/components/campos";
 import type { DetalleDia } from "@/lib/admin/datos";
 import { fechaCorta, fechaHora, horaManagua } from "@/lib/admin/formato";
 import { aCentavos, aTextoEditable, formatoCordobas, formatoDolares } from "@/lib/dinero";
+import { MINIMO_MOTIVO } from "@/lib/reglas";
 import { abrirDia, cerrarDia, reabrirDia } from "../acciones/caja";
 
 const FONDO_POR_DEFECTO = 350000;
-const MINIMO_MOTIVO = 5;
 
 export function PanelCaja({ detalle, hoy }: { detalle: DetalleDia; hoy: string }) {
   const { dia } = detalle;
@@ -46,9 +46,6 @@ function OtroAbierto({ otro }: { otro: NonNullable<DetalleDia["otroAbierto"]> })
   );
 }
 
-// ---------------------------------------------------------------------------
-// Pendiente: abrir con el fondo
-// ---------------------------------------------------------------------------
 function AbrirCaja({ detalle, hoy }: { detalle: DetalleDia; hoy: string }) {
   const { dia, otroAbierto } = detalle;
   const [fondo, setFondo] = useState(aTextoEditable(FONDO_POR_DEFECTO));
@@ -109,9 +106,8 @@ function AbrirCaja({ detalle, hoy }: { detalle: DetalleDia; hoy: string }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Abierta: lo esperado y el conteo con el cuadre de las dos monedas
-// ---------------------------------------------------------------------------
+// Córdobas y dólares se cuadran por separado: sumados en córdobas, un faltante
+// en una moneda quedaría tapado por un sobrante en la otra.
 function CerrarCaja({ detalle }: { detalle: DetalleDia }) {
   const { dia } = detalle;
   const r = dia.resumen;
@@ -342,9 +338,6 @@ function EstadoMoneda({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Cerrada: el cuadre guardado y reabrir con motivo
-// ---------------------------------------------------------------------------
 function CajaCerrada({ detalle }: { detalle: DetalleDia }) {
   const { dia, otroAbierto, reaperturas } = detalle;
   const [reabriendo, setReabriendo] = useState(false);
@@ -353,7 +346,7 @@ function CajaCerrada({ detalle }: { detalle: DetalleDia }) {
   const [enviando, iniciar] = useTransition();
 
   const reabrir = () => {
-    if (motivo.trim().length < 5) return setError("Escribe el motivo (al menos 5 caracteres). Queda en el historial.");
+    if (motivo.trim().length < MINIMO_MOTIVO) return setError(`Escribe el motivo (al menos ${MINIMO_MOTIVO} caracteres). Queda en el historial.`);
     setError(null);
     iniciar(async () => {
       const r = await reabrirDia(dia.id, motivo);

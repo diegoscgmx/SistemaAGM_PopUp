@@ -1,15 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { marcarRecuperacion } from "@/lib/admin/recuperacion";
 import { crearClienteServidor } from "@/lib/supabase/servidor";
 
-/**
- * Destino del enlace "crear contraseña nueva" del correo. Acepta las dos formas
- * que Supabase puede mandar:
- * - `?code=`: la plantilla por defecto. Solo funciona en el mismo navegador
- *   donde se pidió el enlace (guarda una clave en una cookie).
- * - `?token_hash=&type=recovery`: con la plantilla recomendada en
- *   supabase/README.md. Funciona aunque se abra en otro aparato.
- * El destino es fijo: nunca se redirige a una URL que venga en el enlace.
- */
+// Destino del enlace "crear contraseña nueva" del correo. Supabase manda una de dos formas:
+//   ?code=                    plantilla por defecto. Solo sirve en el navegador donde se
+//                             pidió el enlace, porque la clave quedó en una cookie de ese navegador.
+//   ?token_hash=&type=recovery  plantilla de supabase/README.md. Sirve en cualquier aparato.
+// El destino es fijo: nunca se redirige a una URL que venga en el enlace.
 export async function GET(request: NextRequest) {
   const parametros = request.nextUrl.searchParams;
   const code = parametros.get("code");
@@ -17,17 +14,18 @@ export async function GET(request: NextRequest) {
   const tipo = parametros.get("type");
 
   const supabase = await crearClienteServidor();
-  let valido = false;
+  let usuarioId: string | null = null;
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    valido = !error;
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) console.error("confirmar (code)", error.code ?? error.message);
+    usuarioId = data.user?.id ?? null;
   } else if (tokenHash && tipo === "recovery") {
-    const { error } = await supabase.auth.verifyOtp({ type: "recovery", token_hash: tokenHash });
-    valido = !error;
+    const { data, error } = await supabase.auth.verifyOtp({ type: "recovery", token_hash: tokenHash });
     if (error) console.error("confirmar (token_hash)", error.code ?? error.message);
+    usuarioId = data.user?.id ?? null;
   }
 
-  const destino = valido ? "/admin/nueva-contrasena" : "/admin/login?enlace=vencido";
+  if (usuarioId) await marcarRecuperacion(usuarioId);
+  const destino = usuarioId ? "/admin/nueva-contrasena" : "/admin/login?enlace=vencido";
   return NextResponse.redirect(new URL(destino, request.nextUrl.origin));
 }

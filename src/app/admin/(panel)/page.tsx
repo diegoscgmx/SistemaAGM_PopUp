@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarPlus } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { botonBorde, botonCaja, tituloPagina, tituloSeccion } from "@/components/admin/clases";
 import { EsqueletoPagina, Vacio } from "@/components/admin/ui";
@@ -24,9 +25,10 @@ async function Hoy() {
 
   if (hoy.tipo === "abierto") {
     const detalle = await cargarDia(supabase, hoy.diaId);
-    if (detalle) return <VistaDia detalle={detalle} esHoy />;
+    // El día desapareció entre las dos consultas (otra admin lo cambió): se vuelve a leer todo.
+    if (!detalle) redirect("/admin");
+    return <VistaDia detalle={detalle} esHoy />;
   }
-  if (hoy.tipo !== "cerrado") return null;
 
   const deHoy = hoy.porAbrir.find((d) => d.fecha === hoy.hoy);
   const siguientes = hoy.porAbrir.filter((d) => d !== deHoy);

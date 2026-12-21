@@ -1,9 +1,8 @@
 import { LogOut } from "lucide-react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Logo } from "@/components/Logo";
-import { obtenerAdmin } from "@/lib/admin/sesion";
+import { exigirAdmin } from "@/lib/admin/datos";
 import { salirDeAdmin } from "../acciones";
 import { NavPanel } from "./NavPanel";
 
@@ -49,8 +48,6 @@ export default function LayoutPanel({ children }: LayoutProps<"/admin">) {
 }
 
 async function NombreAdmin() {
-  const admin = await obtenerAdmin();
-  if (admin === "sin-sesion") redirect("/admin/login");
-  if (admin === "no-admin") redirect("/");
+  const { admin } = await exigirAdmin();
   return <span className="hidden px-2 text-[0.9375rem] font-medium xl:inline">{admin.nombre}</span>;
 }

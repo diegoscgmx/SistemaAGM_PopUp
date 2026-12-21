@@ -3,8 +3,10 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, Delete, LoaderCircle, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { PanelMarca } from "@/components/PanelMarca";
+import { horaManagua } from "@/lib/admin/formato";
+import { LARGO_PIN } from "@/lib/reglas";
 import { entrarConPin, type ResultadoLogin } from "./acciones";
 
 export interface Vendedor {
@@ -14,7 +16,6 @@ export interface Vendedor {
 
 type Paso = { tipo: "elegir" } | { tipo: "pin"; vendedor: Vendedor };
 
-const LARGO_PIN = 6;
 
 const SIN_CONEXION: Extract<ResultadoLogin, { ok: false }> = {
   ok: false,
@@ -38,7 +39,6 @@ export function LoginCaja({ vendedores, errorCarga }: { vendedores: Vendedor[]; 
     <main className="grid min-h-dvh grid-rows-[auto_1fr] md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:grid-rows-1">
       <PanelMarca rotulo="Caja de feria" />
 
-      {/* Acceso */}
       <section className="flex flex-col px-6 pt-10 pb-6 md:px-12 md:pt-12">
         <div className="flex flex-1 items-center justify-center">
           <div className="w-full max-w-[440px]">
@@ -64,8 +64,8 @@ export function LoginCaja({ vendedores, errorCarga }: { vendedores: Vendedor[]; 
             </AnimatePresence>
           </div>
         </div>
-        {/* Fuera del flujo de vendedores, al pie y sin peso: quien vende no lo confunde con su nombre.
-            Siempre visible, también cuando hay un solo vendedor y la caja abre directo en el PIN. */}
+        {/* Al pie y discreto para que nadie lo toque creyendo que es su nombre. Sale
+            también cuando la pantalla abre directo en el PIN (un solo vendedor). */}
         <div className="mx-auto mt-10 flex w-full max-w-[440px] justify-center">
           <Link
             href="/admin/login"
@@ -138,14 +138,6 @@ function ElegirVendedor({
   );
 }
 
-function horaCorta(iso: string) {
-  return new Date(iso).toLocaleTimeString("es-NI", {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "America/Managua",
-  });
-}
-
 function TecladoPin({
   vendedor,
   puedeVolver,
@@ -171,47 +163,42 @@ function TecladoPin({
     return () => clearInterval(t);
   }, [bloqueadoHasta]);
 
-  const enviar = useCallback(
-    (valor: string) => {
-      iniciar(async () => {
-        // Sin señal la acción del servidor lanza: se muestra el aviso, no una pantalla rota.
-        const r = await entrarConPin(vendedor.id, valor).catch(() => SIN_CONEXION);
-        if (r.ok) {
-          router.replace("/");
-          router.refresh();
-          return;
-        }
-        setResultado(r);
-        setPin("");
-        setSacudida((n) => n + 1);
-        setAhora(Date.now());
-      });
-    },
-    [router, vendedor.id],
-  );
+  const enviar = (valor: string) => {
+    iniciar(async () => {
+      // Sin señal la acción del servidor lanza: se muestra el aviso, no una pantalla rota.
+      const r = await entrarConPin(vendedor.id, valor).catch(() => SIN_CONEXION);
+      if (r.ok) {
+        router.replace("/");
+        router.refresh();
+        return;
+      }
+      setResultado(r);
+      setPin("");
+      setSacudida((n) => n + 1);
+      setAhora(Date.now());
+    });
+  };
 
-  const pulsar = useCallback(
-    (digito: string) => {
-      if (enviando || bloqueado || pin.length >= LARGO_PIN) return;
-      const siguiente = pin + digito;
-      setPin(siguiente);
-      if (siguiente.length === LARGO_PIN) enviar(siguiente);
-    },
-    [bloqueado, enviando, enviar, pin],
-  );
+  const pulsar = (digito: string) => {
+    if (enviando || bloqueado || pin.length >= LARGO_PIN) return;
+    const siguiente = pin + digito;
+    setPin(siguiente);
+    if (siguiente.length === LARGO_PIN) enviar(siguiente);
+  };
 
-  const borrar = useCallback(() => {
+  const borrar = () => {
     if (enviando) return;
     setPin((a) => a.slice(0, -1));
-  }, [enviando]);
+  };
 
-  // Teclado físico (si la tablet tiene uno conectado).
+  // Teclado físico (si la tablet tiene uno). El oyente se registra una sola vez
+  // y lee por ref la versión más reciente de pulsar y borrar.
   const pulsarRef = useRef(pulsar);
   const borrarRef = useRef(borrar);
   useEffect(() => {
     pulsarRef.current = pulsar;
     borrarRef.current = borrar;
-  }, [pulsar, borrar]);
+  });
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
       if (/^\d$/.test(e.key)) pulsarRef.current(e.key);
@@ -223,7 +210,7 @@ function TecladoPin({
 
   let aviso: string | null = null;
   if (bloqueado) {
-    aviso = `Demasiados intentos. Podrás intentar de nuevo a las ${horaCorta(resultado!.bloqueadoHasta!)}`.replace(/\.?$/, ".");
+    aviso = `Demasiados intentos. Podrás intentar de nuevo a las ${horaManagua(resultado!.bloqueadoHasta!)}`.replace(/\.?$/, ".");
   } else if (resultado) {
     aviso =
       resultado.restantes != null && resultado.restantes > 0 && resultado.mensaje === "PIN incorrecto."

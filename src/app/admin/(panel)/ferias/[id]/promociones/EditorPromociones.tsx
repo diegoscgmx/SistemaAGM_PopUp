@@ -1,19 +1,19 @@
 "use client";
-import { Check, Copy, LoaderCircle, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Check, Copy, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo, campoFila } from "@/components/admin/clases";
+import { botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo } from "@/components/admin/clases";
 import { CampoMonto } from "@/components/admin/CampoMonto";
+import { CopiarDeFeria } from "@/components/admin/CopiarDeFeria";
 import { Segmentado } from "@/components/admin/Segmentado";
-import { Aviso, ChipPromo, Vacio } from "@/components/admin/ui";
+import { useBuscarProductos } from "@/components/admin/useBuscarProductos";
+import { Aviso, CampoBusqueda, ChipPromo, Interruptor, Vacio } from "@/components/admin/ui";
 import { EtiquetaCampo } from "@/components/campos";
-import type { PromocionAdmin, ProductoFeria } from "@/lib/admin/datos";
-import { fechaCorta, rangoFechas } from "@/lib/admin/formato";
+import type { OtraFeria, PromocionAdmin, ProductoFeria } from "@/lib/admin/datos";
+import { fechaCorta } from "@/lib/admin/formato";
 import { aCentavos, aTextoEditable, formatoCordobas } from "@/lib/dinero";
-import { normalizar } from "@/lib/venta/textos";
 import { borrarPromocion, cambiarActivaPromocion, copiarPromociones, guardarPromocion } from "../../../acciones/promociones";
 
-type Origen = { id: string; nombre: string; fechaInicio: string; fechaFin: string };
 type Dia = { id: string; fecha: string };
 type Tipo = PromocionAdmin["tipo"];
 
@@ -44,7 +44,7 @@ export function EditorPromociones({
   promociones: PromocionAdmin[];
   productos: ProductoFeria[];
   dias: Dia[];
-  origenes: Origen[];
+  origenes: OtraFeria[];
 }) {
   const [editando, setEditando] = useState<string | "nueva" | null>(null);
   const [copiando, setCopiando] = useState(false);
@@ -69,7 +69,18 @@ export function EditorPromociones({
         )}
       </div>
 
-      {copiando && <CopiarPromos feriaId={feriaId} origenes={origenes} onListo={() => setCopiando(false)} />}
+      {copiando && (
+        <CopiarDeFeria
+          origenes={origenes}
+          copiar={(origenId) => copiarPromociones(feriaId, origenId)}
+          aviso={(n) =>
+            n ? `${n === 1 ? "1 promoción copiada" : `${n} promociones copiadas`}. Revisa sus días.` : "Esa feria no tiene promociones activas."
+          }
+          ayuda="Copia las promociones activas. Los productos se emparejan por código con el catálogo de esta feria; los días no se copian."
+          textoBoton="Copiar promociones"
+          onListo={() => setCopiando(false)}
+        />
+      )}
       {editando === "nueva" && (
         <div className="mt-4">
           <FormPromo feriaId={feriaId} productos={productos} dias={dias} onListo={() => setEditando(null)} />
@@ -137,29 +148,19 @@ function FilaPromo({
           {p.usada && <p className="mt-1 text-[0.8125rem] text-suave">Ya se usó en ventas.</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={p.activa}
-            aria-label={`${p.nombre}: ${p.activa ? "activa" : "desactivada"}`}
-            disabled={enviando}
-            onClick={() =>
+          <Interruptor
+            encendido={p.activa}
+            texto={p.activa ? "Activa" : "Desactivada"}
+            anchoTexto="w-[5.5rem]"
+            etiqueta={`${p.nombre}: ${p.activa ? "activa" : "desactivada"}`}
+            deshabilitado={enviando}
+            onCambiar={() =>
               iniciar(async () => {
                 const r = await cambiarActivaPromocion(p.id, !p.activa);
                 if (!r.ok) toast.error(r.mensaje);
               })
             }
-            className="presionable inline-flex h-12 items-center gap-2 rounded-xl px-2.5 text-[0.875rem] font-medium text-suave hover:bg-marca-50"
-          >
-            <span className={`relative h-6 w-10 rounded-full transition-colors duration-150 ${p.activa ? "bg-marca-700" : "bg-linea"}`} aria-hidden>
-              <span
-                className={`absolute top-0.5 left-0 size-5 rounded-full bg-white transition-transform duration-200 ease-[var(--ease-salida)] ${
-                  p.activa ? "translate-x-[18px]" : "translate-x-0.5"
-                }`}
-              />
-            </span>
-            <span className="w-[5.5rem] text-left">{p.activa ? "Activa" : "Desactivada"}</span>
-          </button>
+          />
           <button type="button" className={`${botonTexto} px-2.5`} onClick={onEditar} aria-label={`Editar ${p.nombre}`}>
             <Pencil className="size-[18px]" aria-hidden />
           </button>
@@ -232,8 +233,7 @@ function FormPromo({
   const [error, setError] = useState<string | null>(null);
   const [enviando, iniciar] = useTransition();
 
-  const q = normalizar(busqueda);
-  const visibles = q ? productos.filter((p) => normalizar(p.codigo).includes(q) || normalizar(p.nombre).includes(q)) : productos;
+  const visibles = useBuscarProductos(productos, busqueda);
   const todosDias = diasElegidos.size === 0;
 
   const alternarProducto = (id: string) =>
@@ -381,22 +381,18 @@ function FormPromo({
         {alcance === "productos" && (
           <div className="rounded-2xl border border-linea">
             <div className="flex flex-wrap items-center gap-2 border-b border-linea p-3">
-              <div className="relative min-w-0 flex-1 basis-56">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-suave" aria-hidden />
-                <input
-                  type="search"
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Buscar producto"
-                  aria-label="Buscar producto para la promoción"
-                  className={`${campoFila} bg-panel pl-10 focus:bg-white`}
-                />
-              </div>
+              <CampoBusqueda
+                valor={busqueda}
+                onCambio={setBusqueda}
+                placeholder="Buscar producto"
+                etiqueta="Buscar producto para la promoción"
+                className="basis-56"
+              />
               <span className="numeros px-1 text-[0.875rem] font-semibold text-marca-800">
                 {elegidos.size} {elegidos.size === 1 ? "elegido" : "elegidos"}
               </span>
               <button type="button" className={botonTexto} onClick={() => setElegidos((s) => new Set([...s, ...visibles.map((p) => p.id)]))}>
-                Elegir {q ? "estos" : "todos"}
+                Elegir {busqueda.trim() ? "estos" : "todos"}
               </button>
               {elegidos.size > 0 && (
                 <button type="button" className={`${botonTexto} text-suave`} onClick={() => setElegidos(new Set())}>
@@ -504,47 +500,5 @@ function Numero({ id, texto, valor, min, max, onCambio }: { id: string; texto: s
         </button>
       </div>
     </div>
-  );
-}
-
-function CopiarPromos({ feriaId, origenes, onListo }: { feriaId: string; origenes: Origen[]; onListo: () => void }) {
-  const [origen, setOrigen] = useState(origenes[0]?.id ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [enviando, iniciar] = useTransition();
-  return (
-    <form
-      className="mt-4 space-y-4 rounded-2xl border border-linea bg-panel p-4 md:p-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        iniciar(async () => {
-          const r = await copiarPromociones(feriaId, origen);
-          if (!r.ok) return setError(r.mensaje);
-          toast.success(r.datos ? `${r.datos === 1 ? "1 promoción copiada" : `${r.datos} promociones copiadas`}. Revisa sus días.` : "Esa feria no tiene promociones activas.");
-          onListo();
-        });
-      }}
-    >
-      <div className="max-w-lg space-y-1.5">
-        <EtiquetaCampo htmlFor="origen-promos">Feria de origen</EtiquetaCampo>
-        <select id="origen-promos" className={campo} value={origen} onChange={(e) => setOrigen(e.target.value)}>
-          {origenes.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.nombre} ({rangoFechas(o.fechaInicio, o.fechaFin)})
-            </option>
-          ))}
-        </select>
-      </div>
-      <p className="text-[0.8125rem] text-suave">Copia las promociones activas. Los productos se emparejan por código con el catálogo de esta feria; los días no se copian.</p>
-      <Aviso>{error}</Aviso>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={enviando || !origen} className={botonPrimario}>
-          {enviando ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : null}
-          Copiar promociones
-        </button>
-        <button type="button" className={`${botonTexto} text-suave`} onClick={onListo}>
-          Cancelar
-        </button>
-      </div>
-    </form>
   );
 }

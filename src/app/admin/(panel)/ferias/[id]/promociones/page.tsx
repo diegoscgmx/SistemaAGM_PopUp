@@ -1,7 +1,5 @@
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { z } from "zod";
-import { cargarCatalogo, cargarOtrasFerias, cargarPromociones, exigirAdmin } from "@/lib/admin/datos";
+import { cargarCatalogo, cargarOtrasFerias, cargarPromociones, exigirAdmin, idDeRuta } from "@/lib/admin/datos";
 import { EditorPromociones } from "./EditorPromociones";
 
 export const metadata = { title: "Promociones · Administración · AguaMarina" };
@@ -15,12 +13,11 @@ export default function PaginaPromociones({ params }: PageProps<"/admin/ferias/[
 }
 
 async function Promociones({ params }: Pick<PageProps<"/admin/ferias/[id]/promociones">, "params">) {
-  const { id } = await params;
-  if (!z.uuid().safeParse(id).success) notFound();
+  const id = await idDeRuta(params);
   const { supabase } = await exigirAdmin();
   const [promociones, productos, origenes, diasR] = await Promise.all([
     cargarPromociones(supabase, id),
-    cargarCatalogo(supabase, id),
+    cargarCatalogo(supabase, id, { conVendidos: false }),
     cargarOtrasFerias(supabase, id),
     supabase.from("feria_dias").select("id, fecha").eq("feria_id", id).order("fecha"),
   ]);

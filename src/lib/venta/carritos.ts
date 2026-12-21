@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import type { LineaCarrito, MetodoPago, PagoBorrador } from "./calculo";
 
 // Varios carritos abiertos a la vez (un cliente por pestaña). Se guardan en la
@@ -65,11 +65,8 @@ function reductor(estado: Estado, a: Accion): Estado {
       return { ...estado, activoId: a.id };
     case "cerrar": {
       const resto = estado.carritos.filter((c) => c.id !== a.id);
-      if (resto.length === 0) {
-        // Siempre queda un carrito; la numeración vuelve a empezar.
-        const c = nuevoCarrito(1);
-        return { carritos: [c], activoId: c.id, siguienteNumero: 2 };
-      }
+      // Siempre queda un carrito; si se cerró el último, la numeración vuelve a empezar.
+      if (resto.length === 0) return inicial();
       const idx = estado.carritos.findIndex((c) => c.id === a.id);
       const activoId = estado.activoId === a.id ? resto[Math.max(0, idx - 1)].id : estado.activoId;
       return { ...estado, carritos: resto, activoId };
@@ -172,6 +169,6 @@ export function useCarritos(claveAlmacen: string) {
   }, [claveAlmacen, estado]);
 
   const activo = estado.carritos.find((c) => c.id === estado.activoId) ?? estado.carritos[0];
-  const d = useCallback((a: Accion) => despachar(a), []);
-  return { carritos: estado.carritos, activo, despachar: d };
+  // La función de useReducer ya es estable entre renders.
+  return { carritos: estado.carritos, activo, despachar };
 }

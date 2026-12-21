@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { z } from "zod";
-import { cargarFeria, exigirAdmin } from "@/lib/admin/datos";
+import { cargarDatosFeria, exigirAdmin, idDeRuta } from "@/lib/admin/datos";
 import { FormFeria } from "../../FormFeria";
 
 export const metadata = { title: "Datos de la feria · Administración · AguaMarina" };
@@ -15,11 +14,9 @@ export default function PaginaDatosFeria({ params }: PageProps<"/admin/ferias/[i
 }
 
 async function Datos({ params }: Pick<PageProps<"/admin/ferias/[id]/datos">, "params">) {
-  const { id } = await params;
-  if (!z.uuid().safeParse(id).success) notFound();
+  const id = await idDeRuta(params);
   const { supabase } = await exigirAdmin();
-  const datos = await cargarFeria(supabase, id);
+  const datos = await cargarDatosFeria(supabase, id);
   if (!datos) notFound();
-  const sinCaja = datos.dias.every((d) => d.estado === "pendiente");
-  return <FormFeria key={datos.feria.id} feria={datos.feria} sinCaja={sinCaja} />;
+  return <FormFeria key={datos.feria.id} feria={datos.feria} sinCaja={datos.sinCaja} />;
 }

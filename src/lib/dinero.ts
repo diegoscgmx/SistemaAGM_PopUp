@@ -41,11 +41,13 @@ export function aTextoEditable(centavos: number): string {
   return (centavos / 100).toFixed(2).replace(/0$/, "");
 }
 
-// ---------------------------------------------------------------------------
-// Dólares. La tasa se lleva en diezmilésimas (numeric(10,4) en la base) y la
-// conversión redondea igual que round() de Postgres, para que la tablet y el
-// servidor den el mismo equivalente al centavo.
-// ---------------------------------------------------------------------------
+// Dólares. La tasa se maneja en diezmilésimas (numeric(10,4) en la base) y se
+// redondea igual que round() de Postgres: la tablet y el servidor tienen que
+// llegar al mismo centavo o registrar_venta rechaza el cobro.
+
+/** La que trae la base al crearse; solo se usa si la fila de ajustes no existe. */
+export const TASA_DOLAR_INICIAL = 36.62;
+
 const diezmil = (tasa: number) => Math.round(tasa * 10000);
 
 /** US$ en centavos -> C$ en centavos. 2000 (US$20) a 36.62 -> 73240 (C$732.40) */

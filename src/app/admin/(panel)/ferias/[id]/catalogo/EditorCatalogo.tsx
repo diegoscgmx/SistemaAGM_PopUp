@@ -1,16 +1,17 @@
 "use client";
-import { Copy, Download, FileSpreadsheet, LoaderCircle, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { Copy, Download, FileSpreadsheet, LoaderCircle, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo, campoFila } from "@/components/admin/clases";
+import { botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo } from "@/components/admin/clases";
 import { CampoMonto } from "@/components/admin/CampoMonto";
-import { Aviso, Vacio } from "@/components/admin/ui";
+import { CopiarDeFeria } from "@/components/admin/CopiarDeFeria";
+import { useBuscarProductos } from "@/components/admin/useBuscarProductos";
+import { Aviso, CampoBusqueda, Interruptor, Vacio } from "@/components/admin/ui";
 import { EtiquetaCampo } from "@/components/campos";
-import type { ProductoFeria } from "@/lib/admin/datos";
-import { plural, rangoFechas } from "@/lib/admin/formato";
+import type { OtraFeria, ProductoFeria } from "@/lib/admin/datos";
+import { plural } from "@/lib/admin/formato";
 import { aCentavos, aTextoEditable, formatoCordobas } from "@/lib/dinero";
 import type { FilaCatalogo } from "@/lib/admin/excelCatalogo";
-import { normalizar } from "@/lib/venta/textos";
 import {
   agregarProducto,
   cambiarActivoProducto,
@@ -20,17 +21,15 @@ import {
   quitarProducto,
 } from "../../../acciones/catalogo";
 
-type Origen = { id: string; nombre: string; fechaInicio: string; fechaFin: string };
 type Panel = null | "agregar" | "importar" | "copiar";
 
-export function EditorCatalogo({ feriaId, productos, origenes }: { feriaId: string; productos: ProductoFeria[]; origenes: Origen[] }) {
+export function EditorCatalogo({ feriaId, productos, origenes }: { feriaId: string; productos: ProductoFeria[]; origenes: OtraFeria[] }) {
   const [panel, setPanel] = useState<Panel>(null);
   const [busqueda, setBusqueda] = useState("");
   const [editando, setEditando] = useState<string | null>(null);
   const ocultos = productos.filter((p) => !p.activo).length;
 
-  const q = normalizar(busqueda);
-  const visibles = q ? productos.filter((p) => normalizar(p.codigo).includes(q) || normalizar(p.nombre).includes(q)) : productos;
+  const visibles = useBuscarProductos(productos, busqueda);
   const alternar = (p: Panel) => setPanel((actual) => (actual === p ? null : p));
 
   return (
@@ -54,29 +53,33 @@ export function EditorCatalogo({ feriaId, productos, origenes }: { feriaId: stri
 
       {panel === "agregar" && <AgregarProducto feriaId={feriaId} onListo={() => setPanel(null)} />}
       {panel === "importar" && <ImportarExcel feriaId={feriaId} productos={productos} onListo={() => setPanel(null)} />}
-      {panel === "copiar" && <CopiarDe feriaId={feriaId} origenes={origenes} onListo={() => setPanel(null)} />}
+      {panel === "copiar" && (
+        <CopiarDeFeria
+          origenes={origenes}
+          copiar={(origenId) => copiarCatalogo(feriaId, origenId)}
+          aviso={(n) => (n ? `${n} productos copiados.` : "No había productos nuevos que copiar.")}
+          ayuda="Copia los productos a la venta con sus precios. Lo que ya esté en esta feria no se toca."
+          textoBoton="Copiar catálogo"
+          onListo={() => setPanel(null)}
+        />
+      )}
 
       {productos.length === 0 ? (
         <div className="mt-6">
           <Vacio titulo="El catálogo está vacío">
-            Agrega los productos uno por uno, impórtalos desde un archivo de Excel con la plantilla, o copia el catálogo de otra feria. Solo lo que
-            esté aquí aparece en la caja.
+            Agrega los productos uno por uno, impórtalos desde un archivo de Excel con la plantilla, o copia el catálogo de otra feria.
           </Vacio>
         </div>
       ) : (
         <>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="relative min-w-0 flex-1 basis-64">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-suave" aria-hidden />
-              <input
-                type="search"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar por código o nombre"
-                aria-label="Buscar en el catálogo"
-                className={`${campoFila} bg-panel pl-10 focus:bg-white`}
-              />
-            </div>
+            <CampoBusqueda
+              valor={busqueda}
+              onCambio={setBusqueda}
+              placeholder="Buscar por código o nombre"
+              etiqueta="Buscar en el catálogo"
+              className="basis-64"
+            />
             <p className="numeros text-[0.875rem] text-suave">
               {productos.length} {productos.length === 1 ? "producto" : "productos"}
               {ocultos ? ` · ${ocultos} ${ocultos === 1 ? "oculto" : "ocultos"} en caja` : ""}
@@ -121,24 +124,14 @@ function Fila({ producto: p, onEditar }: { producto: ProductoFeria; onEditar: ()
         {p.precio === 0 ? <span className="rounded-full bg-marca-50 px-2.5 py-1 text-[0.8125rem] text-marca-800">Regalía</span> : formatoCordobas(p.precio)}
       </p>
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={p.activo}
-          aria-label={`${p.nombre}: ${p.activo ? "a la venta" : "oculto en caja"}`}
-          disabled={enviando}
-          onClick={alternarActivo}
-          className="presionable inline-flex h-12 items-center gap-2 rounded-xl px-2.5 text-[0.875rem] font-medium text-suave hover:bg-marca-50"
-        >
-          <span className={`relative h-6 w-10 rounded-full transition-colors duration-150 ${p.activo ? "bg-marca-700" : "bg-linea"}`} aria-hidden>
-            <span
-              className={`absolute top-0.5 left-0 size-5 rounded-full bg-white transition-transform duration-200 ease-[var(--ease-salida)] ${
-                p.activo ? "translate-x-[18px]" : "translate-x-0.5"
-              }`}
-            />
-          </span>
-          <span className="w-[4.5rem] text-left">{p.activo ? "A la venta" : "Oculto"}</span>
-        </button>
+        <Interruptor
+          encendido={p.activo}
+          texto={p.activo ? "A la venta" : "Oculto"}
+          anchoTexto="w-[4.5rem]"
+          etiqueta={`${p.nombre}: ${p.activo ? "a la venta" : "oculto en caja"}`}
+          deshabilitado={enviando}
+          onCambiar={alternarActivo}
+        />
         <button type="button" className={`${botonTexto} px-2.5`} onClick={onEditar} aria-label={`Editar ${p.nombre}`}>
           <Pencil className="size-[18px]" aria-hidden />
         </button>
@@ -307,10 +300,9 @@ function AgregarProducto({ feriaId, onListo }: { feriaId: string; onListo: () =>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Importar Excel: se descarga la plantilla, se llena y se sube el archivo.
-// Antes de guardar se ve lo que entra y qué filas tienen errores.
-// ---------------------------------------------------------------------------
+// Nada se guarda al elegir el archivo: primero se muestra qué filas entran y
+// cuáles tienen errores, y la admin confirma. Un Excel mal llenado puede traer
+// cientos de precios equivocados.
 function ImportarExcel({ feriaId, productos, onListo }: { feriaId: string; productos: ProductoFeria[]; onListo: () => void }) {
   const [archivo, setArchivo] = useState<string | null>(null);
   const [filas, setFilas] = useState<FilaCatalogo[] | null>(null);
@@ -358,7 +350,8 @@ function ImportarExcel({ feriaId, productos, onListo }: { feriaId: string; produ
       setError("No se pudo leer el archivo. Revisa que sea la plantilla guardada como Excel (.xlsx).");
     } finally {
       setLeyendo(false);
-      if (entrada.current) entrada.current.value = ""; // permite volver a elegir el mismo archivo ya corregido
+      // Sin esto, elegir otra vez el mismo archivo (ya corregido) no dispara onChange.
+    if (entrada.current) entrada.current.value = "";
     }
   };
 
@@ -475,47 +468,5 @@ function ImportarExcel({ feriaId, productos, onListo }: { feriaId: string; produ
         </button>
       </div>
     </div>
-  );
-}
-
-function CopiarDe({ feriaId, origenes, onListo }: { feriaId: string; origenes: Origen[]; onListo: () => void }) {
-  const [origen, setOrigen] = useState(origenes[0]?.id ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [enviando, iniciar] = useTransition();
-  return (
-    <form
-      className="mt-4 space-y-4 rounded-2xl border border-linea bg-panel p-4 md:p-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        iniciar(async () => {
-          const r = await copiarCatalogo(feriaId, origen);
-          if (!r.ok) return setError(r.mensaje);
-          toast.success(r.datos ? `${r.datos} productos copiados.` : "No había productos nuevos que copiar.");
-          onListo();
-        });
-      }}
-    >
-      <div className="max-w-lg space-y-1.5">
-        <EtiquetaCampo htmlFor="origen-catalogo">Feria de origen</EtiquetaCampo>
-        <select id="origen-catalogo" className={campo} value={origen} onChange={(e) => setOrigen(e.target.value)}>
-          {origenes.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.nombre} ({rangoFechas(o.fechaInicio, o.fechaFin)})
-            </option>
-          ))}
-        </select>
-      </div>
-      <p className="text-[0.8125rem] text-suave">Copia los productos a la venta con sus precios. Lo que ya esté en esta feria no se toca.</p>
-      <Aviso>{error}</Aviso>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={enviando || !origen} className={botonPrimario}>
-          {enviando ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : null}
-          Copiar catálogo
-        </button>
-        <button type="button" className={`${botonTexto} text-suave`} onClick={onListo}>
-          Cancelar
-        </button>
-      </div>
-    </form>
   );
 }

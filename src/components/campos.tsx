@@ -1,10 +1,7 @@
 "use client";
 import { Eye, EyeOff } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
-
-/** Campo de 56px del sistema: borde línea, foco turquesa profundo con anillo. */
-export const CLASE_CAMPO =
-  "h-14 w-full rounded-xl border border-linea bg-white px-4 text-[1.0625rem] text-texto outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-suave/70 focus:border-marca-700 focus:ring-4 focus:ring-marca-100 aria-[invalid=true]:border-error/60 aria-[invalid=true]:focus:ring-error-fondo";
+import { campoBase } from "./admin/clases";
 
 /** Etiqueta en mayúsculas espaciadas encima del campo, con un extra opcional a la derecha. */
 export function EtiquetaCampo({ htmlFor, children, extra }: { htmlFor: string; children: ReactNode; extra?: ReactNode }) {
@@ -49,7 +46,7 @@ export function CampoContrasena({ className = "", ...props }: Omit<ComponentProp
           setMayusculas(false);
           props.onBlur?.(e);
         }}
-        className={`${CLASE_CAMPO} ${mayusculas ? "pr-36" : "pr-14"} ${className}`}
+        className={`${campoBase} ${mayusculas ? "pr-36" : "pr-14"} ${className}`}
       />
       {mayusculas && (
         <span className="etiqueta pointer-events-none absolute top-1/2 right-14 -translate-y-1/2 rounded-full bg-panel px-2.5 py-1 text-marca-800">

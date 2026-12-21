@@ -342,14 +342,23 @@ Para un reporte de toda la feria (2 días), se suman las filas de sus días.
 
 ## 10. Cómo probar
 
-Requiere PostgreSQL 15+ local (se probó en 16). Las pruebas simulan lo mínimo de Supabase (`auth.uid()`, roles `anon`, `authenticated`, `service_role`):
+Requiere PostgreSQL 15+ local (se probó en 16 y 18). Las pruebas simulan lo mínimo de Supabase (`auth.uid()`, roles `anon`, `authenticated`, `service_role`):
 
 ```bash
 PGHOST=localhost PGPORT=5432 supabase/tests/run.sh
-# corre los 24 escenarios dos veces: sin y con permisos automáticos
-# TODAS LAS PRUEBAS OK
+# todo dos veces: sin y con permisos automáticos
+# TODAS LAS PRUEBAS OK ... OK reabrir sin notas
 ```
 
-Las migraciones posteriores tienen su propio archivo de escenarios, que se corre sobre una BD con el stub y **todas** las migraciones: `02_endurecimiento.sql`, `03_panel_admin.sql` (`guardar_promocion`) `04_motivo_cierre.sql` (motivo obligatorio al cerrar sin cuadrar) y `05_regalias.sql` (productos y ventas a precio 0). En Windows, con `PGCLIENTENCODING=UTF8` para que los acentos de los mensajes coincidan.
+`run.sh` crea una base nueva para cada archivo. `01_escenarios.sql` (24 escenarios) corre solo con el esquema inicial; cada `0[2-9]_*.sql` corre con **todas** las migraciones:
+
+- `02_endurecimiento.sql`
+- `03_panel_admin.sql` (`guardar_promocion`)
+- `04_motivo_cierre.sql` (motivo obligatorio al cerrar sin cuadrar)
+- `05_regalias.sql` (productos y ventas a precio 0)
+- `06_promociones_dias.sql` (mover fechas sin dejar una promo sin días; dos promos de todo el catálogo el mismo día)
+- `07_reabrir_sin_notas.sql` (reabrir borra las notas del cierre, que quedan en la auditoría)
+
+Un archivo nuevo con ese patrón entra solo. El script fija `PGCLIENTENCODING=UTF8` para que en Windows los acentos de los mensajes coincidan.
 
 Con la CLI de Supabase (`supabase start` + `supabase db reset`) la migración se aplica sobre el Supabase real local; ahí no hace falta el archivo `00_stub_supabase.sql`.

@@ -3,7 +3,7 @@ import { Check, CircleAlert, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CampoContrasena, EtiquetaCampo } from "@/components/campos";
-import { LARGO_MINIMO_CONTRASENA } from "@/lib/admin/reglas";
+import { LARGO_MINIMO_CONTRASENA } from "@/lib/reglas";
 import { guardarContrasena } from "../acciones";
 
 export function NuevaContrasena({ nombre, correo }: { nombre: string; correo: string | null }) {

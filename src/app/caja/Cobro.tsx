@@ -1,14 +1,12 @@
 "use client";
-import { ArrowLeft, Banknote, CreditCard, Landmark, LoaderCircle, Plus, X } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { METODOS_PAGO } from "@/components/MetodosPago";
 import { aCentavos, aTextoEditable, dolaresParaCubrir, formatoCordobas, formatoDolares, formatoMonto } from "@/lib/dinero";
 import { evaluarPagos, MONTO_RECIBIDO_FALTA, repartirPagos, type MetodoPago, type PagoBorrador } from "@/lib/venta/calculo";
 
-const METODOS: { metodo: MetodoPago; nombre: string; Icono: typeof Banknote }[] = [
-  { metodo: "efectivo", nombre: "Efectivo", Icono: Banknote },
-  { metodo: "tarjeta", nombre: "Tarjeta", Icono: CreditCard },
-  { metodo: "transferencia", nombre: "Transferencia", Icono: Landmark },
-];
+// Los dólares no tienen botón propio: se reciben desde Efectivo, con la calculadora.
+const METODOS = (["efectivo", "tarjeta", "transferencia"] as const).map((metodo) => ({ metodo, ...METODOS_PAGO[metodo] }));
 
 interface Props {
   totalCentavos: number;

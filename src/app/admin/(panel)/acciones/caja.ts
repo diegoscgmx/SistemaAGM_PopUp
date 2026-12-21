@@ -1,15 +1,10 @@
 "use server";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { comoAdmin, fallo, hecho, listo, type Resultado } from "@/lib/admin/accion";
+import { comoAdmin, fallo, hecho, listo, primerError, uuid as id, type Resultado } from "@/lib/admin/accion";
 
-const id = z.uuid();
 const centavos = z.number().int().min(0).max(99_999_999_99);
 const motivo = z.string().trim().min(5, "Escribe un motivo de al menos 5 caracteres.").max(300, "El motivo admite hasta 300 caracteres.");
-
-function primerError(e: z.ZodError) {
-  return e.issues[0]?.message ?? "Revisa los datos.";
-}
 
 export async function abrirDia(diaId: string, fondoCentavos: number): Promise<Resultado> {
   const datos = z.object({ diaId: id, fondo: centavos }).safeParse({ diaId, fondo: fondoCentavos });

@@ -1,4 +1,5 @@
 import { aCentavos } from "../dinero";
+import { normalizar } from "../texto";
 
 // Lee la hoja de Excel del catálogo (columnas Código, Nombre y Precio) ya
 // convertida en filas de celdas. La escritura del archivo y la plantilla están
@@ -16,8 +17,6 @@ export interface FilaCatalogo {
 }
 
 export const COLUMNAS_CATALOGO = ["Código", "Nombre", "Precio"] as const;
-
-const normalizar = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
 
 type Columnas = { codigo: number; nombre: number; precio: number };
 

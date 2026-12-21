@@ -17,6 +17,8 @@ const fechaHoraFmt = new Intl.DateTimeFormat("es-NI", {
   timeZone: ZONA,
 });
 const hoyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" });
+const semanaCorta = new Intl.DateTimeFormat("es-NI", { weekday: "short" });
+const mesCorto = new Intl.DateTimeFormat("es-NI", { month: "short" });
 
 const mediodia = (fecha: string) => new Date(`${fecha}T12:00:00`);
 const sinPunto = (t: string) => t.replace(/\./g, "");
@@ -46,9 +48,9 @@ export function rangoFechas(inicio: string, fin: string): string {
 export function partesFecha(fecha: string): { semana: string; dia: number; mes: string } {
   const d = mediodia(fecha);
   return {
-    semana: sinPunto(d.toLocaleDateString("es-NI", { weekday: "short" })),
+    semana: sinPunto(semanaCorta.format(d)),
     dia: d.getDate(),
-    mes: sinPunto(d.toLocaleDateString("es-NI", { month: "short" })),
+    mes: sinPunto(mesCorto.format(d)),
   };
 }
 

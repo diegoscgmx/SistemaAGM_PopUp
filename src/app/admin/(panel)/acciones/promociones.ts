@@ -1,9 +1,7 @@
 "use server";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { comoAdmin, fallo, hecho, listo, type Resultado } from "@/lib/admin/accion";
-
-const id = z.uuid();
+import { comoAdmin, fallo, hecho, listo, primerError, uuid as id, type Resultado } from "@/lib/admin/accion";
 
 const promocion = z
   .object({
@@ -41,7 +39,7 @@ export type PromocionEntrada = z.input<typeof promocion>;
 
 export async function guardarPromocion(feriaId: string, promocionId: string | null, entrada: PromocionEntrada): Promise<Resultado<string>> {
   const datos = promocion.safeParse(entrada);
-  if (!datos.success) return { ok: false, mensaje: datos.error.issues[0]?.message ?? "Revisa la promoción." };
+  if (!datos.success) return { ok: false, mensaje: primerError(datos.error, "Revisa la promoción.") };
   if (!id.safeParse(feriaId).success || (promocionId !== null && !id.safeParse(promocionId).success)) {
     return { ok: false, mensaje: "La promoción no es válida." };
   }
@@ -62,7 +60,7 @@ export async function guardarPromocion(feriaId: string, promocionId: string | nu
       p_dias: p.dias,
     });
     if (error) {
-      // Sin la migración del panel, la función no existe todavía en la base.
+      // Solo pasa en una base a la que le faltan migraciones. Mejor decirlo claro que dar un error genérico.
       if (error.code === "PGRST202") return { ok: false, mensaje: "Falta aplicar la migración del panel en Supabase (guardar_promocion)." };
       return fallo(error);
     }

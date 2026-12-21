@@ -6,6 +6,7 @@ import { botonBorde, botonPeligroTexto, botonPrimario, botonTexto, campo } from 
 import { Aviso, Vacio } from "@/components/admin/ui";
 import { EtiquetaCampo } from "@/components/campos";
 import type { Persona } from "@/lib/admin/datos";
+import { LARGO_PIN } from "@/lib/reglas";
 import { cambiarNombre, cambiarPin, crearVendedor, desactivarVendedor, reactivarVendedor } from "../acciones/vendedores";
 
 /** PIN al azar que no sea obvio (sin seis iguales ni escaleras). */
@@ -27,10 +28,10 @@ function CampoPin({ id, valor, onCambio, autoFocus }: { id: string; valor: strin
         id={id}
         className={`${campo} numeros max-w-52 text-[1.375rem] font-semibold tracking-[0.3em]`}
         value={valor}
-        onChange={(e) => onCambio(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        onChange={(e) => onCambio(e.target.value.replace(/\D/g, "").slice(0, LARGO_PIN))}
         inputMode="numeric"
         autoComplete="off"
-        maxLength={6}
+        maxLength={LARGO_PIN}
         placeholder="••••••"
         autoFocus={autoFocus}
         aria-describedby={`${id}-ayuda`}

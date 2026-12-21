@@ -1,4 +1,5 @@
 import { formatoCordobas } from "../dinero";
+import { compararCodigos } from "../texto";
 
 // Resumen de ventas para facturar en PCGROUP. Al terminar la feria se hace UNA factura
 // con todo lo vendido: una línea por producto (y por precio, si cambió a mitad
@@ -56,7 +57,7 @@ export function armarFactura(filas: FilaFacturaDia[], dias: ReadonlySet<string>)
     porClave.set(clave, l);
   }
   const lineas = [...porClave.values()].sort(
-    (a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }) || a.precioUnitario - b.precioUnitario,
+    (a, b) => compararCodigos(a.codigo, b.codigo) || a.precioUnitario - b.precioUnitario,
   );
   const suma = (k: "cantidad" | "importe" | "descuento" | "total") => lineas.reduce((s, l) => s + l[k], 0);
   return { lineas, piezas: suma("cantidad"), importe: suma("importe"), descuento: suma("descuento"), total: suma("total") };

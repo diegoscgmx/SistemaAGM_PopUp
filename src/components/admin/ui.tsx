@@ -1,7 +1,9 @@
-import { CircleAlert } from "lucide-react";
+import { ChevronLeft, CircleAlert, Search } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { EstadoDia } from "@/lib/admin/datos";
 import { formatoCordobas, formatoDolares } from "@/lib/dinero";
+import { campoFila } from "./clases";
 
 const ESTADOS: Record<EstadoDia, { texto: string; clase: string; punto: string }> = {
   pendiente: { texto: "Sin abrir", clase: "bg-panel text-suave border-linea", punto: "bg-suave/50" },
@@ -9,7 +11,6 @@ const ESTADOS: Record<EstadoDia, { texto: string; clase: string; punto: string }
   cerrado: { texto: "Cerrada", clase: "bg-white text-texto border-linea", punto: "bg-texto" },
 };
 
-/** Estado de un día: texto + punto + tono (no solo color). */
 export function ChipEstado({ estado, className = "" }: { estado: EstadoDia; className?: string }) {
   const e = ESTADOS[estado];
   return (
@@ -38,7 +39,7 @@ export function ChipDiferencia({ centavos, dolares = false }: { centavos: number
   );
 }
 
-/** Píldora oro: solo promociones y ahorros (DESIGN.md). */
+/** El oro se reserva para descuentos: si se usa en otra cosa deja de decir "promo" de un vistazo. */
 export function ChipPromo({ children }: { children: ReactNode }) {
   return (
     <span className="inline-flex h-6 shrink-0 items-center rounded-full border border-oro-linea bg-oro-fondo px-2 text-[0.75rem] font-semibold text-oro">
@@ -63,7 +64,6 @@ export function Aviso({ children, tono = "error", id }: { children: ReactNode; t
   );
 }
 
-/** Estado vacío que enseña qué hacer. */
 export function Vacio({ titulo, children, accion }: { titulo: string; children?: ReactNode; accion?: ReactNode }) {
   return (
     <div className="rounded-2xl border border-dashed border-marca-200 px-6 py-10 text-center">
@@ -74,7 +74,6 @@ export function Vacio({ titulo, children, accion }: { titulo: string; children?:
   );
 }
 
-/** Esqueleto de página mientras carga (misma forma, nada salta). */
 export function EsqueletoPagina({ columnaCaja = false }: { columnaCaja?: boolean }) {
   return (
     <div className={`mx-auto max-w-[1366px] ${columnaCaja ? "lg:grid lg:grid-cols-[minmax(0,1fr)_400px]" : ""}`} aria-busy="true" aria-label="Cargando">
@@ -90,5 +89,87 @@ export function EsqueletoPagina({ columnaCaja = false }: { columnaCaja?: boolean
       </div>
       {columnaCaja && <div className="hidden border-l border-linea bg-panel lg:block" />}
     </div>
+  );
+}
+
+export function EnlaceVolver({ href, children, className = "" }: { href: string; children: ReactNode; className?: string }) {
+  return (
+    <Link
+      href={href}
+      className={`presionable -ml-2 inline-flex h-12 items-center gap-1 rounded-xl px-2 text-[0.9375rem] font-medium text-marca-700 hover:bg-marca-50 ${className}`}
+    >
+      <ChevronLeft className="size-[18px]" aria-hidden />
+      {children}
+    </Link>
+  );
+}
+
+export function CampoBusqueda({
+  valor,
+  onCambio,
+  placeholder,
+  etiqueta,
+  className = "",
+}: {
+  valor: string;
+  onCambio: (valor: string) => void;
+  placeholder: string;
+  etiqueta: string;
+  className?: string;
+}) {
+  return (
+    <div className={`relative min-w-0 flex-1 ${className}`}>
+      <Search className="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-suave" aria-hidden />
+      <input
+        type="search"
+        value={valor}
+        onChange={(e) => onCambio(e.target.value)}
+        placeholder={placeholder}
+        aria-label={etiqueta}
+        className={`${campoFila} bg-panel pl-10 focus:bg-white`}
+      />
+    </div>
+  );
+}
+
+/**
+ * Interruptor con el estado escrito al lado: en la feria hay sol sobre la
+ * pantalla y el color solo no se distingue. El ancho fijo del texto evita que
+ * la fila salte al cambiar de estado.
+ */
+export function Interruptor({
+  encendido,
+  texto,
+  anchoTexto,
+  etiqueta,
+  deshabilitado,
+  onCambiar,
+}: {
+  encendido: boolean;
+  texto: string;
+  anchoTexto: string;
+  etiqueta: string;
+  deshabilitado?: boolean;
+  onCambiar: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={encendido}
+      aria-label={etiqueta}
+      disabled={deshabilitado}
+      onClick={onCambiar}
+      className="presionable inline-flex h-12 items-center gap-2 rounded-xl px-2.5 text-[0.875rem] font-medium text-suave hover:bg-marca-50"
+    >
+      <span className={`relative h-6 w-10 rounded-full transition-colors duration-150 ${encendido ? "bg-marca-700" : "bg-linea"}`} aria-hidden>
+        <span
+          className={`absolute top-0.5 left-0 size-5 rounded-full bg-white transition-transform duration-200 ease-[var(--ease-salida)] ${
+            encendido ? "translate-x-[18px]" : "translate-x-0.5"
+          }`}
+        />
+      </span>
+      <span className={`${anchoTexto} text-left`}>{texto}</span>
+    </button>
   );
 }

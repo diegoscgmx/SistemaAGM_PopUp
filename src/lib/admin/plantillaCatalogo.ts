@@ -7,7 +7,7 @@ const PANEL = "#F2F8F8";
 const FILAS_LISTAS = 300; // filas con formato preparado (Código como texto, Precio con decimales)
 
 /** Las dos hojas de la plantilla (Catálogo e Instrucciones), para write-excel-file. */
-export function hojasPlantilla() {
+function hojasPlantilla() {
   const titulo = { fontWeight: "bold" as const, textColor: "#FFFFFF", backgroundColor: TURQUESA, alignVertical: "center" as const, height: 24 };
   const catalogo = [
     COLUMNAS_CATALOGO.map((t, i) => ({ value: t, ...titulo, align: i === 2 ? ("right" as const) : undefined })),

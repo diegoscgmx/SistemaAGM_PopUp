@@ -1,18 +1,17 @@
 "use client";
-import { Banknote, ChevronDown, CreditCard, DollarSign, Landmark, LoaderCircle, Search } from "lucide-react";
+import { ChevronDown, LoaderCircle } from "lucide-react";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { areaTexto, botonPeligro, botonPeligroTexto, botonTexto, campoFila } from "@/components/admin/clases";
-import { Aviso, ChipPromo, Vacio } from "@/components/admin/ui";
+import { areaTexto, botonPeligro, botonPeligroTexto, botonTexto } from "@/components/admin/clases";
+import { Aviso, CampoBusqueda, ChipPromo, Vacio } from "@/components/admin/ui";
+import { METODOS_PAGO } from "@/components/MetodosPago";
 import { EtiquetaCampo } from "@/components/campos";
 import type { EstadoDia, PagoVenta, Venta } from "@/lib/admin/datos";
 import { fechaHora, horaManagua } from "@/lib/admin/formato";
 import { formatoCordobas, formatoDolares } from "@/lib/dinero";
-import { normalizar } from "@/lib/venta/textos";
+import { MINIMO_MOTIVO } from "@/lib/reglas";
+import { normalizar } from "@/lib/texto";
 import { anularVenta } from "../acciones/caja";
-
-const ICONOS = { efectivo: Banknote, dolares: DollarSign, tarjeta: CreditCard, transferencia: Landmark } as const;
-const NOMBRES = { efectivo: "Efectivo", dolares: "Dólares", tarjeta: "Tarjeta", transferencia: "Transferencia" } as const;
 
 type Filtro = "todas" | "anuladas";
 
@@ -50,17 +49,13 @@ export function ListaVentas({ ventas, puedeAnular, estado }: { ventas: Venta[]; 
   return (
     <div className="mt-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-56">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-[18px] -translate-y-1/2 text-suave" aria-hidden />
-          <input
-            type="search"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por #, código o vendedor"
-            aria-label="Buscar ventas"
-            className={`${campoFila} bg-panel pl-10 focus:bg-white`}
-          />
-        </div>
+        <CampoBusqueda
+          valor={busqueda}
+          onCambio={setBusqueda}
+          placeholder="Buscar por #, código o vendedor"
+          etiqueta="Buscar ventas"
+          className="basis-56"
+        />
         {anuladas > 0 && (
           <div className="flex rounded-xl bg-panel p-1" role="group" aria-label="Filtrar ventas">
             {(["todas", "anuladas"] as const).map((f) => (
@@ -130,11 +125,11 @@ function FilaVenta({ venta: v, abierta, onAlternar, puedeAnular }: { venta: Vent
             <span className="numeros whitespace-nowrap">{piezas === 1 ? "1 pieza" : `${piezas} piezas`}</span>
           </span>
         </span>
-        <span className="hidden shrink-0 items-center gap-1.5 text-marca-700 sm:flex" aria-label={metodos.length ? metodos.map((m) => NOMBRES[m]).join(" y ") : "Regalía"}>
+        <span className="hidden shrink-0 items-center gap-1.5 text-marca-700 sm:flex" aria-label={metodos.length ? metodos.map((m) => METODOS_PAGO[m].nombre).join(" y ") : "Regalía"}>
           {metodos.length === 0 && <span className="rounded-full bg-marca-50 px-2 py-0.5 text-[0.75rem] font-semibold text-marca-800">Regalía</span>}
           {metodos.map((m) => {
-            const I = ICONOS[m];
-            return <I key={m} className="size-[18px]" aria-hidden />;
+            const { Icono } = METODOS_PAGO[m];
+            return <Icono key={m} className="size-[18px]" aria-hidden />;
           })}
         </span>
         <span className="shrink-0 text-right">
@@ -217,7 +212,7 @@ function DetalleVenta({ venta: v, puedeAnular }: { venta: Venta; puedeAnular: bo
 }
 
 function Pago({ pago: p }: { pago: PagoVenta }) {
-  const I = ICONOS[p.metodo];
+  const { nombre, Icono } = METODOS_PAGO[p.metodo];
   let detalle = "";
   if (p.metodo === "efectivo" && p.efectivoRecibido != null) {
     detalle = `Recibió ${formatoCordobas(p.efectivoRecibido)}${p.cambio ? ` · cambio ${formatoCordobas(p.cambio)}` : ""}`;
@@ -231,9 +226,9 @@ function Pago({ pago: p }: { pago: PagoVenta }) {
   return (
     <li className="flex items-start justify-between gap-3 text-[0.9375rem]">
       <div className="flex min-w-0 gap-2.5">
-        <I className="mt-0.5 size-[18px] shrink-0 text-marca-700" aria-hidden />
+        <Icono className="mt-0.5 size-[18px] shrink-0 text-marca-700" aria-hidden />
         <div className="min-w-0">
-          <p className="text-texto">{NOMBRES[p.metodo]}</p>
+          <p className="text-texto">{nombre}</p>
           <p className="numeros text-[0.8125rem] break-words text-suave">{detalle}</p>
         </div>
       </div>
@@ -258,7 +253,7 @@ function Anular({ venta }: { venta: Venta }) {
   }
 
   const anular = () => {
-    if (motivo.trim().length < 5) return setError("Escribe el motivo (al menos 5 caracteres).");
+    if (motivo.trim().length < MINIMO_MOTIVO) return setError(`Escribe el motivo (al menos ${MINIMO_MOTIVO} caracteres).`);
     setError(null);
     iniciar(async () => {
       const r = await anularVenta(venta.id, motivo);

@@ -1,35 +1,22 @@
-import { Banknote, ChevronLeft, CreditCard, DollarSign, Landmark } from "lucide-react";
-import Link from "next/link";
-import type { ReactNode } from "react";
 import { tituloPagina, tituloSeccion } from "@/components/admin/clases";
-import { ChipEstado, ChipPromo } from "@/components/admin/ui";
+import { ChipEstado, ChipPromo, EnlaceVolver } from "@/components/admin/ui";
+import { CintaMetodos } from "@/components/MetodosPago";
 import type { DetalleDia, FilaFacturacion, FilaPromo } from "@/lib/admin/datos";
 import { fechaLargaAdmin, hoyEnManagua, plural } from "@/lib/admin/formato";
-import { formatoCordobas, formatoDolares } from "@/lib/dinero";
+import { formatoCordobas } from "@/lib/dinero";
 import { ListaVentas } from "./ListaVentas";
 import { PanelCaja } from "./PanelCaja";
 
-/**
- * Un día de feria = una caja. A la izquierda lo vendido (total, métodos,
- * ventas, por producto); a la derecha, en la capa panel, la caja: abrirla,
- * cerrarla con el cuadre o reabrirla. Como la caja de venta: catálogo + ticket.
- */
 export function VistaDia({ detalle, esHoy = false }: { detalle: DetalleDia; esHoy?: boolean }) {
   const { dia, feria, ventas, facturacion, promos } = detalle;
   const r = dia.resumen;
 
-  // En la tablet vertical y el celular: título, la caja y luego lo vendido.
-  // Desde lg: lo vendido a la izquierda y la caja fija a la derecha.
+  // En el celular la caja va antes que las ventas: al abrir o cerrar el día es
+  // lo que se viene a hacer, y no debe quedar debajo de cien ventas.
   return (
     <main className="mx-auto flex max-w-[1366px] flex-col lg:grid lg:min-h-[calc(100dvh-4rem)] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr]">
       <div className="min-w-0 px-4 pt-5 pb-5 md:px-6 lg:col-start-1 lg:row-start-1 lg:pb-0">
-        <Link
-          href={`/admin/ferias/${feria.id}`}
-          className="presionable -ml-2 inline-flex h-12 items-center gap-1 rounded-xl px-2 text-[0.9375rem] font-medium text-marca-700 hover:bg-marca-50"
-        >
-          <ChevronLeft className="size-[18px]" aria-hidden />
-          {feria.nombre}
-        </Link>
+        <EnlaceVolver href={`/admin/ferias/${feria.id}`}>{feria.nombre}</EnlaceVolver>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className={tituloPagina}>{esHoy ? `Hoy, ${fechaLargaAdmin(dia.fecha).toLowerCase()}` : fechaLargaAdmin(dia.fecha)}</h1>
           <ChipEstado estado={dia.estado} />
@@ -45,7 +32,6 @@ export function VistaDia({ detalle, esHoy = false }: { detalle: DetalleDia; esHo
       </aside>
 
       <div className="min-w-0 px-4 pt-7 pb-12 md:px-6 lg:col-start-1 lg:row-start-2 lg:pt-0">
-        {/* Lo vendido: el total manda, los métodos debajo en una sola cinta. */}
         <section aria-labelledby="titulo-vendido" className="lg:mt-7">
           <h2 id="titulo-vendido" className="sr-only">
             Lo vendido
@@ -64,17 +50,7 @@ export function VistaDia({ detalle, esHoy = false }: { detalle: DetalleDia; esHo
             </p>
           </div>
 
-          <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-linea bg-linea md:grid-cols-4">
-            <Metodo icono={<Banknote />} nombre="Efectivo" valor={formatoCordobas(r.efectivo)} />
-            <Metodo
-              icono={<DollarSign />}
-              nombre="Dólares"
-              valor={formatoDolares(r.dolaresRecibidos)}
-              nota={r.dolares > 0 ? `cubrió ${formatoCordobas(r.dolares)}` : undefined}
-            />
-            <Metodo icono={<CreditCard />} nombre="Tarjeta" valor={formatoCordobas(r.tarjeta)} />
-            <Metodo icono={<Landmark />} nombre="Transferencia" valor={formatoCordobas(r.transferencia)} />
-          </dl>
+          <CintaMetodos totales={r} />
         </section>
 
         <section aria-labelledby="titulo-ventas" className="mt-10">
@@ -107,20 +83,7 @@ export function VistaDia({ detalle, esHoy = false }: { detalle: DetalleDia; esHo
   );
 }
 
-function Metodo({ icono, nombre, valor, nota }: { icono: ReactNode; nombre: string; valor: string; nota?: string }) {
-  return (
-    <div className="bg-white px-4 py-4">
-      <dt className="flex items-center gap-2 text-[0.8125rem] font-medium text-suave [&_svg]:size-4 [&_svg]:text-marca-700">
-        {icono}
-        {nombre}
-      </dt>
-      <dd className="numeros mt-1.5 text-[1.25rem] leading-tight font-semibold text-texto">{valor}</dd>
-      {nota && <dd className="numeros mt-0.5 text-[0.8125rem] text-suave">{nota}</dd>}
-    </div>
-  );
-}
-
-export function TablaFacturacion({ filas }: { filas: FilaFacturacion[] }) {
+function TablaFacturacion({ filas }: { filas: FilaFacturacion[] }) {
   const total = filas.reduce((s, f) => s + f.total, 0);
   const piezas = filas.reduce((s, f) => s + f.cantidad, 0);
   return (
@@ -165,7 +128,7 @@ export function TablaFacturacion({ filas }: { filas: FilaFacturacion[] }) {
   );
 }
 
-export function TablaPromos({ filas }: { filas: FilaPromo[] }) {
+function TablaPromos({ filas }: { filas: FilaPromo[] }) {
   return (
     <ul className="mt-4 divide-y divide-linea rounded-2xl border border-linea">
       {filas.map((p) => (

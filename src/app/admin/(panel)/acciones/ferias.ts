@@ -1,7 +1,7 @@
 "use server";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { comoAdmin, fallo, hecho, listo, type Resultado } from "@/lib/admin/accion";
+import { comoAdmin, fallo, hecho, listo, primerError, uuid, type Resultado } from "@/lib/admin/accion";
 
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige las fechas de la feria.");
 
@@ -42,8 +42,8 @@ export async function crearFeria(
   copiarPromosDe: string | null,
 ): Promise<Resultado<ResultadoCrear>> {
   const datos = datosFeria.safeParse(entrada);
-  if (!datos.success) return { ok: false, mensaje: datos.error.issues[0]?.message ?? "Revisa los datos." };
-  const origenes = z.uuid().nullable();
+  if (!datos.success) return { ok: false, mensaje: primerError(datos.error) };
+  const origenes = uuid.nullable();
   if (!origenes.safeParse(copiarCatalogoDe).success || !origenes.safeParse(copiarPromosDe).success) {
     return { ok: false, mensaje: "La feria de origen no es válida." };
   }
@@ -69,8 +69,8 @@ export async function crearFeria(
 
 export async function editarFeria(feriaId: string, entrada: DatosFeria): Promise<Resultado> {
   const datos = datosFeria.safeParse(entrada);
-  if (!datos.success) return { ok: false, mensaje: datos.error.issues[0]?.message ?? "Revisa los datos." };
-  if (!z.uuid().safeParse(feriaId).success) return { ok: false, mensaje: "La feria no es válida." };
+  if (!datos.success) return { ok: false, mensaje: primerError(datos.error) };
+  if (!uuid.safeParse(feriaId).success) return { ok: false, mensaje: "La feria no es válida." };
   return comoAdmin(async (supabase) => {
     const { data, error } = await supabase.from("ferias").update(fila(datos.data)).eq("id", feriaId).select("id");
     if (error) return fallo(error);
@@ -81,7 +81,7 @@ export async function editarFeria(feriaId: string, entrada: DatosFeria): Promise
 }
 
 export async function borrarFeria(feriaId: string): Promise<Resultado> {
-  if (!z.uuid().safeParse(feriaId).success) return { ok: false, mensaje: "La feria no es válida." };
+  if (!uuid.safeParse(feriaId).success) return { ok: false, mensaje: "La feria no es válida." };
   return comoAdmin(async (supabase) => {
     // Una feria que ya tuvo caja es historia de caja aunque no tenga ventas.
     const { count, error: e } = await supabase

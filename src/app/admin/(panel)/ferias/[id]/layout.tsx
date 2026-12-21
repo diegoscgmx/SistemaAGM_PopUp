@@ -1,11 +1,9 @@
-import { ChevronLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { z } from "zod";
 import { Logo } from "@/components/Logo";
 import { tituloPagina } from "@/components/admin/clases";
-import { exigirAdmin } from "@/lib/admin/datos";
+import { EnlaceVolver } from "@/components/admin/ui";
+import { exigirAdmin, idDeRuta } from "@/lib/admin/datos";
 import { rangoFechas } from "@/lib/admin/formato";
 import { TabsFeria } from "./TabsFeria";
 
@@ -16,13 +14,9 @@ export default function LayoutFeria({ children, params }: LayoutProps<"/admin/fe
           dirección) y con el logo arriba a la izquierda. */}
       <style>{"@media print { @page { margin: 0; } }"}</style>
       <Logo className="hidden w-[150px] print:mb-6 print:block" />
-      <Link
-        href="/admin/ferias"
-        className="presionable -ml-2 inline-flex h-12 print:hidden items-center gap-1 rounded-xl px-2 text-[0.9375rem] font-medium text-marca-700 hover:bg-marca-50"
-      >
-        <ChevronLeft className="size-[18px]" aria-hidden />
+      <EnlaceVolver href="/admin/ferias" className="print:hidden">
         Ferias
-      </Link>
+      </EnlaceVolver>
       <Suspense fallback={<div className="mt-1 h-[124px]" aria-busy="true" />}>
         <Encabezado params={params} />
       </Suspense>
@@ -32,8 +26,7 @@ export default function LayoutFeria({ children, params }: LayoutProps<"/admin/fe
 }
 
 async function Encabezado({ params }: Pick<LayoutProps<"/admin/ferias/[id]">, "params">) {
-  const { id } = await params;
-  if (!z.uuid().safeParse(id).success) notFound();
+  const id = await idDeRuta(params);
   const { supabase } = await exigirAdmin();
   const [feriaR, prodR, promoR] = await Promise.all([
     supabase.from("ferias").select("nombre, lugar, fecha_inicio, fecha_fin").eq("id", id).maybeSingle(),

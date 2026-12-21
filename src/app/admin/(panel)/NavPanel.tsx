@@ -11,9 +11,9 @@ const SECCIONES = [
   { href: "/admin/ajustes", texto: "Ajustes", Icono: Settings, activa: (r: string) => r.startsWith("/admin/ajustes") },
 ];
 
-/** Pestañas del panel. En la barra turquesa: activa en blanco con texto tinta, el resto en tinta. */
 export function NavPanel({ className = "" }: { className?: string }) {
-  // La ruta solo existe al pedir la página: mientras llega, las pestañas sin marcar.
+  // usePathname obliga a renderizar en cada visita. Con Suspense, el resto del
+  // encabezado se prerenderiza y las pestañas se marcan al llegar la ruta.
   return (
     <Suspense fallback={<Pestanas ruta="" className={className} />}>
       <PestanasConRuta className={className} />

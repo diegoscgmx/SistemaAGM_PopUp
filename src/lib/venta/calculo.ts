@@ -1,8 +1,10 @@
-// Cálculo de una venta en la tablet. Es la MISMA lógica que la función
-// `registrar_venta` de la base de datos (supabase/migrations/...esquema_inicial.sql,
-// sección 9.1). El servidor recalcula todo y rechaza la venta si su total no
-// coincide con el de la tablet, así que cualquier cambio aquí debe hacerse
-// también allá, con un caso de prueba en ambos lados.
+import { dolaresACordobas, dolaresParaCubrir } from "../dinero";
+
+// La tablet calcula la venta para mostrarla, pero quien manda es registrar_venta
+// en la base (su última versión está en la migración más reciente que la
+// redefine). La base recalcula todo y rechaza el cobro si su total no coincide.
+// Una regla que cambie aquí tiene que cambiar allá, con su caso en
+// calculo.test.ts y en supabase/tests/01_escenarios.sql.
 
 export type TipoPromocion = "nxm" | "porcentaje" | "precio_especial";
 
@@ -99,7 +101,7 @@ function dividirRedondeando(numerador: number, divisor: number): number {
   return Math.floor((2 * numerador + divisor) / (2 * divisor));
 }
 
-export function descuentoPorcentaje(precio: number, cantidad: number, porcentaje: number): number {
+function descuentoPorcentaje(precio: number, cantidad: number, porcentaje: number): number {
   // porcentaje es numeric(5,2): se pasa a centésimas para operar solo con enteros.
   const centesimas = Math.round(porcentaje * 100);
   return dividirRedondeando(precio * cantidad * centesimas, 10000);
@@ -191,11 +193,6 @@ export function calcularVenta(
     avisos,
   };
 }
-
-// ---------------------------------------------------------------------------
-// Pagos
-// ---------------------------------------------------------------------------
-import { dolaresACordobas, dolaresParaCubrir } from "../dinero";
 
 export type MetodoPago = "efectivo" | "dolares" | "tarjeta" | "transferencia";
 

@@ -18,7 +18,7 @@ const RESTRICCIONES: [string, string][] = [
   ["productos_codigo_check", "El código va en mayúsculas, sin espacios y con hasta 40 caracteres."],
   ["productos_codigo_key", "Ya existe un producto con ese código."],
   ["productos_nombre_check", "El nombre del producto debe tener entre 2 y 160 caracteres."],
-  ["feria_productos_precio_centavos_check", "El precio debe ser mayor que cero."],
+  ["feria_productos_precio_centavos_check", "El precio no puede ser negativo."],
   ["feria_productos_feria_id_producto_id_key", "Ese producto ya está en el catálogo de esta feria."],
   ["parametros_segun_tipo", "Revisa los valores de la promoción: no coinciden con su tipo."],
   ["promociones_nombre_check", "El nombre de la promoción debe tener entre 2 y 80 caracteres."],
